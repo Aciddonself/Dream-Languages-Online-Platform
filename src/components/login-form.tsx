@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { GlassCard, GlassButton, GlassInput } from "@/components/ui/glass";
+import { PasswordInput } from "@/components/ui/password-input";
 import { toast } from "sonner";
 import Link from "next/link";
 import Script from "next/script";
@@ -284,7 +285,7 @@ function LoginPanel({ mode }: { mode: "public" | "admin" }) {
                 </label>
               )}
               <GlassInput type="email" placeholder="DLA email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
-              {method === "password" && <GlassInput type="password" placeholder="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
+              {method === "password" && <PasswordInput placeholder="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
               <div className="grid grid-cols-2 gap-2" aria-label="Sign in method">
                 <button type="button" className={`glass rounded-xl px-3 py-2 text-sm font-semibold ${method === "password" ? "ring-2 ring-[var(--brand-accent)]" : "opacity-70"}`} onClick={() => { setMethod("password"); setError(""); }}>Password</button>
                 <button type="button" className={`glass rounded-xl px-3 py-2 text-sm font-semibold ${method === "email" ? "ring-2 ring-[var(--brand-accent)]" : "opacity-70"}`} onClick={() => { setMethod("email"); setPassword(""); setError(""); }}>Email code</button>
@@ -320,8 +321,14 @@ function LoginPanel({ mode }: { mode: "public" | "admin" }) {
           {step.kind === "password" && (
             <>
               <div className="flex items-center gap-3 py-1 text-xs opacity-60"><span className="h-px flex-1 bg-current" />or<span className="h-px flex-1 bg-current" /></div>
-              <a className="glass flex w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-semibold hover:brightness-95" href={`/api/auth/google?portal=${mode}${isAdmin ? "" : `&as=${encodeURIComponent(signInAs)}`}${search.get("next") ? `&next=${encodeURIComponent(search.get("next")!)}` : ""}`}>
-                Continue with Google
+              <a className="glass flex w-full items-center justify-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold hover:brightness-95" href={`/api/auth/google?portal=${mode}${isAdmin ? "" : `&as=${encodeURIComponent(signInAs)}`}${search.get("next") ? `&next=${encodeURIComponent(search.get("next")!)}` : ""}`}>
+                <svg aria-hidden="true" className="h-5 w-5 shrink-0" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+                  <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.7-2 5-4.2 6.5v5.3h6.8c4-3.7 6-9.1 6-15.5z" />
+                  <path fill="#34A853" d="M24 44c5.4 0 10-1.8 13.3-4.9l-6.8-5.3c-1.8 1.2-4.1 2-6.5 2-5 0-9.3-3.4-10.8-8H6.2v5.4C9.5 39.8 16.2 44 24 44z" />
+                  <path fill="#FBBC05" d="M13.2 27.8a12 12 0 0 1 0-7.6v-5.4H6.2a20 20 0 0 0 0 18.4l7-5.4z" />
+                  <path fill="#EA4335" d="M24 12.2c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.2 29.5 4 24 4 16.2 4 9.5 8.2 6.2 14.8l7 5.4c1.5-4.6 5.8-8 10.8-8z" />
+                </svg>
+                <span>Continue with Google</span>
               </a>
             </>
           )}

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { GlassButton, GlassInput } from "@/components/ui/glass";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function AdminPasswordRecoveryForm({ token }: { token?: string }) {
   const [message, setMessage] = useState("");
@@ -41,7 +42,7 @@ export function AdminPasswordRecoveryForm({ token }: { token?: string }) {
   return (
     <form className="space-y-4" onSubmit={submit}>
       {token ? (
-        <GlassInput name="password" type="password" autoComplete="new-password" placeholder="New password (10+ characters)" minLength={10} maxLength={256} required />
+        <PasswordInput name="password" autoComplete="new-password" placeholder="New password (10+ characters)" minLength={10} maxLength={256} required />
       ) : (
         <GlassInput name="identifier" type="text" autoComplete="username" placeholder="Administrator email or login name" maxLength={255} required />
       )}

@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { GlassButton, GlassInput } from "@/components/ui/glass";
+import { PasswordInput } from "@/components/ui/password-input";
 import { prepareProfilePhoto } from "@/lib/prepare-profile-photo";
 
 type DepartmentOption = { id: string; name: string };
@@ -111,7 +112,7 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
         </label>
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
           <span>Temporary password</span>
-          <GlassInput type="password" placeholder="At least 10 characters" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} minLength={10} required />
+          <PasswordInput placeholder="At least 10 characters" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} minLength={10} required />
         </label>
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
           <span>Account role</span>
