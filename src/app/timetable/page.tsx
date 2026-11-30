@@ -5,6 +5,13 @@ import { classes, schoolHolidays, timetableSessions } from "@/db/schema";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { LEVELS, MODES, SLOTS, range } from "@/lib/classes-2027";
 import { expectedMuslimHolidays } from "@/lib/muslim-holidays";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Class Timetable and School Holidays",
+  description: "See upcoming Dream Languages Uganda language classes, learning schedules, and school holidays in Kampala time.",
+  alternates: { canonical: "/timetable" },
+};
 
 export const dynamic = "force-dynamic";
 

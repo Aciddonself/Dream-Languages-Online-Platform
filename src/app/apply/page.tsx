@@ -4,6 +4,13 @@ import { db } from "@/db";
 import { departments } from "@/db/schema";
 import { asc } from "drizzle-orm";
 import { MONTHS, nextIntakeIndex, YEAR } from "@/lib/classes-2027";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Apply for the Next Language Course Intake",
+  description: "Apply to study a language with Dream Languages Uganda. Choose your language department, course level, study mode, and next intake.",
+  alternates: { canonical: "/apply" },
+};
 
 export const dynamic = "force-dynamic";
 

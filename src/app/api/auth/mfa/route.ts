@@ -10,11 +10,12 @@ import { clientIp, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { adminHostAllowed, isAdminRole, isDesignatedAdministrator } from "@/lib/admin-host";
 
 const bodySchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("status") }).strict(),
   z.object({ action: z.literal("enroll") }).strict(),
   z.object({ action: z.literal("verify"), factorId: z.string().uuid(), code: z.string().regex(/^\d{6}$/) }).strict(),
 ]);
 
-/** TOTP enrollment and verification for every active portal account. */
+/** TOTP enrollment and verification for active administrator accounts. */
 export async function POST(req: Request) {
   const limited = await rateLimit("mfa", clientIp(req), 15, "10 m");
   if (!limited.ok) return tooManyRequests(limited.retryAfter);
@@ -36,6 +37,14 @@ export async function POST(req: Request) {
   if (isAdminRole(user.role) && !adminHostAllowed(req)) {
     await supabase.auth.signOut({ scope: "local" });
     return applyAuthCookies(NextResponse.json({ error: "Not permitted" }, { status: 403 }));
+  }
+
+  if (parsed.data.action === "status") {
+    const { data: factors } = await supabase.auth.mfa.listFactors();
+    const verified = factors?.totp.find((factor) => factor.status === "verified");
+    return applyAuthCookies(NextResponse.json(verified
+      ? { ok: true, mfa: "verify", factorId: verified.id }
+      : { ok: true, mfa: "enroll" }));
   }
 
   if (parsed.data.action === "enroll") {

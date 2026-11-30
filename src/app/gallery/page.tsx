@@ -2,6 +2,13 @@ import Image from "next/image";
 import { GlassCard } from "@/components/ui/glass";
 import { getSiteImages } from "@/lib/site-images";
 import { SITE_IMAGE_SLOTS } from "@/lib/site-image-slots";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "School Gallery",
+  description: "View language classes, programmes, and community life at Dream Languages Uganda in Kampala.",
+  alternates: { canonical: "/gallery" },
+};
 
 export const dynamic = "force-dynamic";
 

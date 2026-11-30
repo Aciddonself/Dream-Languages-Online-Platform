@@ -7,8 +7,8 @@ import { ensureStudentRegistrationNumber } from "@/lib/registration";
 import { isDesignatedAdministrator } from "@/lib/admin-host";
 
 export const ACTIVE_STATUSES = ["active", "registered", "applicant"] as const;
-// Every portal account must enroll a TOTP factor before receiving dashboard access.
-export const MFA_REQUIRED_ROLES = ["super_admin", "admin", "finance", "head_academics", "teacher", "student", "applicant"];
+// Only administrator accounts require TOTP before receiving dashboard access.
+export const MFA_REQUIRED_ROLES = ["super_admin", "admin"];
 
 /**
  * Identity comes from Supabase Auth (getUser re-validates the JWT with the Auth server).

@@ -114,13 +114,13 @@ export function CookieConsent() {
         <div>
           <h2 id="cookie-consent-title" className="font-bold">Cookie preferences</h2>
           <p id="cookie-consent-description" className="text-sm">
-            Essential cookies keep sign in and security working. Choose separately whether to allow Google Analytics and Google Ads tracking. The Google Tag Manager container loads only after you allow either optional category.
+            Essential cookies keep sign in and security working. Choose whether to allow anonymous site analytics and Google Analytics, and separately whether to allow Google Ads tracking. Optional analytics and advertising run only after you choose them.
           </p>
         </div>
         <div className="space-y-2 text-sm">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={preferences.analytics} onChange={(event) => setPreferences((current) => ({ ...current, analytics: event.target.checked }))} />
-            <span>Google Analytics 4, to understand website usage</span>
+            <span>Anonymous site analytics and Google Analytics 4, to understand website usage</span>
           </label>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={preferences.advertising} onChange={(event) => setPreferences((current) => ({ ...current, advertising: event.target.checked }))} />

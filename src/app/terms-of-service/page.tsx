@@ -1,4 +1,7 @@
 import { GlassCard } from "@/components/ui/glass";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Terms of Service", description: "Review the terms for using Dream Languages Uganda's website, learning services, and student accounts.", alternates: { canonical: "/terms-of-service" } };
 
 export default function TermsOfServicePage() {
   return (

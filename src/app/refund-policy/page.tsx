@@ -1,4 +1,7 @@
 import { GlassCard } from "@/components/ui/glass";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Refund Policy", description: "Read the Dream Languages Uganda refund eligibility, exclusions, request process, and finance contact details.", alternates: { canonical: "/refund-policy" } };
 
 export default function RefundPolicyPage() {
   return (

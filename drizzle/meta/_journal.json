@@ -120,6 +120,27 @@
       "when": 1795676813103,
       "tag": "0016_weekly_cashbook_student_access",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796025869410,
+      "tag": "0017_site_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796026041816,
+      "tag": "0018_analytics_session",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796026443934,
+      "tag": "0019_analytics_medium",
+      "breakpoints": true
     }
   ]
 }

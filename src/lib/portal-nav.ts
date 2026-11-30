@@ -96,6 +96,7 @@ const admin = build("/admin", {
     ["muted-users", "Muted / banned users", "🔇"],
   ],
   System: [
+    ["analytics", "Website analytics and ads", "📊"],
     ["reports", "Reports and Analytics", "📈"],
     ["father-dla", "Father-DLA monitoring", "🤖"],
     ["audit-log", "Audit log", "🕵️"],

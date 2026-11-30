@@ -1,5 +1,12 @@
 import { GlassCard } from "@/components/ui/glass";
 import Link from "next/link";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Language Courses, Exam Preparation and Study Abroad Support",
+  description: "Explore language courses, international exam preparation, and work or study abroad guidance from Dream Languages Uganda in Kampala and online.",
+  alternates: { canonical: "/services" },
+};
 
 export default function ServicesPage() {
   const services = [

@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { GlassCard } from "@/components/ui/glass";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Account Access", robots: { index: false, follow: false } };
 
 export default function RegisterPage() {
   return (

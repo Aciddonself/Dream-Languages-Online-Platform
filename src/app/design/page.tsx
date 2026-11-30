@@ -2,6 +2,9 @@ import { GlassCard, GlassButton, GlassInput, Badge } from "@/components/ui/glass
 import { StudentIdCard } from "@/components/id-card";
 import { ResultsSlip } from "@/components/results-slip";
 import Link from "next/link";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Design System Preview", robots: { index: false, follow: false } };
 
 export default function DesignPage() {
   return (

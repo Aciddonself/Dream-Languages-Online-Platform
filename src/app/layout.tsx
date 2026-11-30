@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { AppToaster } from "@/components/app-toaster";
 import { CookieConsent } from "@/components/cookie-consent";
 import { GoogleTracking } from "@/components/google-tracking";
+import { FirstPartyAnalytics } from "@/components/first-party-analytics";
 import { SiteChrome } from "@/components/site-chrome";
 
 // The proxy creates a per-request CSP nonce and Next.js copies it onto its
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AppToaster />
           <CookieConsent />
           <GoogleTracking />
+          <FirstPartyAnalytics />
         </ThemeProvider>
       </body>
     </html>

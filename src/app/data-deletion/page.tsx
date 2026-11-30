@@ -1,4 +1,7 @@
 import { GlassCard, GlassButton, GlassInput } from "@/components/ui/glass";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Personal Data Deletion Request", robots: { index: false, follow: false } };
 
 export default function DataDeletionPage() {
   return (

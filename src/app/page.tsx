@@ -41,6 +41,7 @@ export default async function HomePage() {
     description: "Language learning, adult literacy and practical education with online and in-person study options in Uganda.",
     areaServed: ["Uganda", "East Africa", "Africa", "Worldwide"],
     knowsAbout: depts.filter((department) => department.isLanguage).map((department) => department.name),
+    sameAs: socialLinks.map((link) => link.url).filter(Boolean),
     address: {
       "@type": "PostalAddress",
       streetAddress: "Bbunga, Ggaba Road, at St. Karoli Lwanga Catholic Church",

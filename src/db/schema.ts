@@ -873,6 +873,23 @@ export const settings = pgTable("settings", {
   value: jsonb("value"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+// Minimal first-party web analytics. Only anonymous events are stored after
+// visitors opt in to analytics cookies; no email, account ID, or raw IP is kept.
+export const analyticsEvents = pgTable("analytics_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  eventType: varchar("event_type", { length: 16 }).notNull(),
+  path: varchar("path", { length: 500 }).notNull(),
+  targetPath: varchar("target_path", { length: 500 }),
+  sessionId: varchar("session_id", { length: 64 }).notNull(),
+  source: varchar("source", { length: 80 }),
+  medium: varchar("medium", { length: 80 }),
+  campaign: varchar("campaign", { length: 120 }),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("analytics_events_occurred_idx").on(t.occurredAt),
+  index("analytics_events_type_path_idx").on(t.eventType, t.path, t.occurredAt),
+]);
 // ---------- Father-DLA assistant ----------
 export const fatherDlaProfiles = pgTable("father_dla_profiles", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),

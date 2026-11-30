@@ -16,6 +16,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ use
   const [target] = await db.select({ id: users.id, authId: users.authId, role: users.role, deletedAt: users.deletedAt })
     .from(users).where(eq(users.id, userId)).limit(1);
   if (!target || target.deletedAt || !target.authId) return NextResponse.json({ error: "Active account not found" }, { status: 404 });
+  if (!["super_admin", "admin"].includes(target.role)) {
+    return NextResponse.json({ error: "Authenticator verification is only enabled for administrator accounts" }, { status: 400 });
+  }
   if (actor.role === "admin" && ["admin", "super_admin"].includes(target.role)) {
     return NextResponse.json({ error: "Only the super admin can reset another administrator's authenticator" }, { status: 403 });
   }

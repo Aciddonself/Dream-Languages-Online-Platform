@@ -2,6 +2,13 @@ import Link from "next/link";
 import { GlassCard } from "@/components/ui/glass";
 import { getPublishedTestimonials, getTeacherRatingSummaries } from "@/lib/public-content";
 import { PublicReviewForm } from "@/components/public-review-form";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Student Reviews and Testimonials",
+  description: "Read learner experiences and reviews from the Dream Languages Uganda community, and share your own experience for school approval.",
+  alternates: { canonical: "/testimonials" },
+};
 
 export const dynamic = "force-dynamic";
 

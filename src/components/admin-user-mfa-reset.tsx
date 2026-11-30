@@ -9,7 +9,7 @@ export function AdminUserMfaReset({ userId, disabled = false }: { userId: string
   const [message, setMessage] = useState("");
 
   async function reset() {
-    if (!window.confirm("Reset this user's authenticator? This signs them out and requires them to scan a new QR code at their next login.")) return;
+    if (!window.confirm("Reset this administrator's authenticator? This signs them out and requires them to scan a new QR code at their next login.")) return;
     setBusy(true);
     setMessage("");
     try {
@@ -19,7 +19,7 @@ export function AdminUserMfaReset({ userId, disabled = false }: { userId: string
         setMessage(result.error ?? "Could not reset this authenticator.");
         return;
       }
-      setMessage(result.message ?? "Authenticator reset. The user will scan a new QR code next time.");
+      setMessage(result.message ?? "Authenticator reset. The administrator will scan a new QR code next time.");
       router.refresh();
     } catch {
       setMessage("Could not reach the authenticator service. Try again.");
@@ -30,7 +30,7 @@ export function AdminUserMfaReset({ userId, disabled = false }: { userId: string
 
   return <div className="grid gap-1">
     <button type="button" onClick={reset} disabled={disabled || busy} className="font-semibold underline disabled:opacity-50">
-      {busy ? "Resetting…" : "Reset authenticator"}
+      {busy ? "Resetting…" : "Reset admin authenticator"}
     </button>
     {message && <span role="status" className="max-w-48 text-xs opacity-75">{message}</span>}
   </div>;
