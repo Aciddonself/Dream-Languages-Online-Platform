@@ -15,7 +15,8 @@ const nav = [
 ];
 
 export default async function FinanceDashboard() {
-  await requireRole(["finance", "admin", "super_admin"]);
+  const user = await requireRole(["finance", "admin", "super_admin"]);
+  const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const [collected, outstanding, holdCount, pendingCount, recentPayments, paymentSetting] = await Promise.all([
     db.select({ currency: payments.currency, amount: sql<number>`coalesce(sum(${payments.amount}), 0)` }).from(payments).where(eq(payments.status, "verified")).groupBy(payments.currency),
     db.select({ currency: feeSchedules.currency, amount: sql<number>`coalesce(sum(greatest(${feeSchedules.amount} - ${feeSchedules.paid}, 0)), 0)::bigint` }).from(feeSchedules).groupBy(feeSchedules.currency),
@@ -35,7 +36,7 @@ export default async function FinanceDashboard() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="display-font text-3xl font-bold">Finance Dashboard</h1>
-          <p className="text-sm opacity-60">Collections, holds and reconciliations.</p>
+          <p className="text-sm opacity-60">Welcome, {greetingName}. Here are the collections, holds and reconciliations.</p>
         </div>
         <Link href="/finance/payments" className="btn-glass btn-glass-primary inline-flex items-center px-4 py-2">Review payments</Link>
       </div>

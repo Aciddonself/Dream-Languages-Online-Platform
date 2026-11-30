@@ -26,7 +26,8 @@ const nav = [
 ];
 
 export default async function AdminDashboard() {
-  await requireRole(["super_admin", "admin"]);
+  const user = await requireRole(["super_admin", "admin"]);
+  const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const monthWindowStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 11, 1));
   const [[studentCount], [teacherCount], [applicantCount], [financeCount], depts, monthlyStudentRows, recentActivity] = await Promise.all([
     db.select({ c: count() }).from(users).where(and(eq(users.role, "student"), inArray(users.status, ["active", "registered", "applicant"]))),
@@ -69,7 +70,7 @@ export default async function AdminDashboard() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="display-font text-3xl font-bold">Dashboard</h1>
-          <p className="text-sm opacity-60">Welcome back, Admin. Here&apos;s what&apos;s happening.</p>
+          <p className="text-sm opacity-60">Welcome back, {greetingName}. Here&apos;s what&apos;s happening.</p>
         </div>
         <div className="flex gap-2">
           <Link className="btn-glass inline-flex items-center px-4 py-2" href="/api/admin/users/export">Export users</Link>

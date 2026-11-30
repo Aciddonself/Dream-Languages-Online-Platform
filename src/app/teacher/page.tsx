@@ -22,6 +22,7 @@ const nav = [
 
 export default async function TeacherDashboard() {
   const user = await requireRole(["teacher", "head_academics", "super_admin"]);
+  const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const [teacherClasses, studentCount, pendingExams, upcomingSessions] = await Promise.all([
     db.select().from(classes).where(and(eq(classes.teacherId, user.id), isNull(classes.deletedAt))),
     db.select({ total: count() })
@@ -36,7 +37,7 @@ export default async function TeacherDashboard() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="display-font text-3xl font-bold">Teacher Dashboard</h1>
-          <p className="text-sm opacity-60">Your classes and tasks at a glance.</p>
+          <p className="text-sm opacity-60">Welcome, {greetingName}. Your classes and tasks are ready.</p>
         </div>
         <a className="btn-glass btn-glass-primary inline-flex items-center px-4 py-2" href="https://meet.google.com/new">Start live class</a>
       </div>

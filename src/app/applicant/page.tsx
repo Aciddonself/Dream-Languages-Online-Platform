@@ -12,12 +12,13 @@ const nav = [
 
 export default async function ApplicantDashboard() {
   const user = await requireRole(["applicant", "student", "super_admin"]);
+  const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const steps = ["Submitted", "Documents Review", "Interview/Placement Test", "Approved", "Fees", "Enrolled"];
   return (
     <PortalShell title="Applicant Portal" nav={nav}>
       <div className="mb-6">
         <h1 className="display-font text-3xl font-bold">Application Tracker</h1>
-        <p className="text-sm opacity-60">Track your admission progress.</p>
+        <p className="text-sm opacity-60">Welcome, {greetingName}. Track your admission progress here.</p>
       </div>
       <GlassCard className="p-5 mb-4 flex flex-wrap items-center justify-between gap-4" strong>
         <div>

@@ -19,7 +19,8 @@ const nav = [
 ];
 
 export default async function HocDashboard({ searchParams }: { searchParams: Promise<{ departmentId?: string }> }) {
-  await requireRole(["head_academics", "super_admin"]);
+  const user = await requireRole(["head_academics", "super_admin"]);
+  const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const { departmentId = "" } = await searchParams;
   const [teacherCount, classCount, approvalCount, pendingExams, allDepts, schoolClasses, teachers, applicants, upcomingSessions] = await Promise.all([
     db.select({ total: count() }).from(users).where(eq(users.role, "teacher")),
@@ -72,7 +73,7 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="display-font text-3xl font-bold">Head of Languages & Academics</h1>
-          <p className="text-sm opacity-60">Supervise language departments, schedule Google Meet live classes, and manage academic progress.</p>
+          <p className="text-sm opacity-60">Welcome, {greetingName}. Supervise language departments, schedule Google Meet live classes, and manage academic progress.</p>
         </div>
         <div className="flex items-center gap-2">
           <Link href="/hoc/live-classes">

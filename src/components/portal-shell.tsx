@@ -59,12 +59,29 @@ export function PortalShell({
   const previousNotificationCountsRef = useRef<{ total: number; messages: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [profileFirstName, setProfileFirstName] = useState("");
+  const profileLabel = profileFirstName || "Profile";
 
   const matchingNav = useMemo(() => {
     const normalizedQuery = searchValue.trim().toLowerCase();
     if (!normalizedQuery) return nav;
     return nav.filter((item) => item.label.toLowerCase().includes(normalizedQuery));
   }, [nav, searchValue]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch("/api/auth/session-status", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json() as { firstName?: unknown };
+        if (active && typeof data.firstName === "string" && data.firstName.trim()) {
+          setProfileFirstName(data.firstName.trim().split(/\s+/)[0]);
+        }
+      } catch { /* Keep the neutral profile label if the session lookup is unavailable. */ }
+    })();
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -386,13 +403,13 @@ export function PortalShell({
                   setThemeMenuOpen(false);
                 }}
               >
-                <span className="portal-avatar">{title.slice(0, 1).toUpperCase()}</span>
-                <span className="portal-profile-label">{title}</span>
+                <span className="portal-avatar">{profileLabel.slice(0, 1).toUpperCase()}</span>
+                <span className="portal-profile-label">{profileLabel}</span>
                 <ChevronDown size={14} />
               </button>
               {menuOpen && (
                 <div className="portal-popover portal-account-menu">
-                  <strong>{title}</strong>
+                  <strong>{profileLabel}</strong>
                   <div className="portal-account-photo-control" aria-label="Profile picture"><ProfilePhotoControl /></div>
                   <Link href={nav[0]?.href ?? "/"} onClick={() => setMenuOpen(false)}>Home</Link>
                   <Link href={nav.find((item) => /inbox|message/i.test(item.label))?.href ?? nav[0]?.href ?? "/"} onClick={() => setMenuOpen(false)}>Inbox</Link>

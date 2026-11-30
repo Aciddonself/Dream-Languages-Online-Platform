@@ -45,6 +45,7 @@ const nav = [
 
 export default async function StudentDashboard() {
   const user = await requireRole(["student", "super_admin"]);
+  const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const financeAccess = user.role === "student"
     ? await getStudentFinanceAccess(user.id)
     : { canLearn: true, feesComplete: true, override: null, balanceByCurrency: [] };
@@ -179,7 +180,7 @@ export default async function StudentDashboard() {
     <PortalShell title="Student Portal" nav={nav}>
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="display-font text-3xl font-bold">Welcome, {user.firstName}</h1>
+          <h1 className="display-font text-3xl font-bold">Welcome, {greetingName}</h1>
           <p className="text-sm opacity-60">Here&apos;s your learning overview.</p>
         </div>
         <div className="flex flex-wrap gap-2">
