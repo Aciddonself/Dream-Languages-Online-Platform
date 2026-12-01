@@ -60,6 +60,7 @@ export function PortalShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [profileFirstName, setProfileFirstName] = useState("");
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
   const profileLabel = profileFirstName || "Profile";
 
   const matchingNav = useMemo(() => {
@@ -74,13 +75,23 @@ export function PortalShell({
       try {
         const response = await fetch("/api/auth/session-status", { cache: "no-store" });
         if (!response.ok) return;
-        const data = await response.json() as { firstName?: unknown };
+        const data = await response.json() as { firstName?: unknown; hasProfilePhoto?: unknown };
         if (active && typeof data.firstName === "string" && data.firstName.trim()) {
           setProfileFirstName(data.firstName.trim().split(/\s+/)[0]);
         }
+        if (active && data.hasProfilePhoto === true) setProfilePhotoUrl(`/api/portal/profile-photo?updated=${Date.now()}`);
       } catch { /* Keep the neutral profile label if the session lookup is unavailable. */ }
     })();
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    function handleProfilePhotoUpdated(event: Event) {
+      const detail = (event as CustomEvent<{ updated?: number }>).detail;
+      setProfilePhotoUrl(`/api/portal/profile-photo?updated=${detail?.updated ?? Date.now()}`);
+    }
+    window.addEventListener("dla:profile-photo-updated", handleProfilePhotoUpdated);
+    return () => window.removeEventListener("dla:profile-photo-updated", handleProfilePhotoUpdated);
   }, []);
 
   useEffect(() => {
@@ -289,7 +300,7 @@ export function PortalShell({
           ))}
         </nav>
         <div className="portal-user-card">
-          <div className="portal-avatar" aria-hidden="true">{title.slice(0, 1).toUpperCase()}</div>
+          {profilePhotoUrl ? <Image src={profilePhotoUrl} alt="Profile photo" width={34} height={34} unoptimized className="portal-avatar portal-avatar-photo" onError={() => setProfilePhotoUrl(null)} /> : <div className="portal-avatar" aria-hidden="true">{profileFirstName.slice(0, 1).toUpperCase() || title.slice(0, 1).toUpperCase()}</div>}
           <div className="portal-user-copy">
             <strong>{title}</strong>
             <span>DLA account</span>
@@ -403,7 +414,7 @@ export function PortalShell({
                   setThemeMenuOpen(false);
                 }}
               >
-                <span className="portal-avatar">{profileLabel.slice(0, 1).toUpperCase()}</span>
+                {profilePhotoUrl ? <Image src={profilePhotoUrl} alt="Profile photo" width={30} height={30} unoptimized className="portal-avatar portal-avatar-photo" onError={() => setProfilePhotoUrl(null)} /> : <span className="portal-avatar">{profileLabel.slice(0, 1).toUpperCase()}</span>}
                 <span className="portal-profile-label">{profileLabel}</span>
                 <ChevronDown size={14} />
               </button>

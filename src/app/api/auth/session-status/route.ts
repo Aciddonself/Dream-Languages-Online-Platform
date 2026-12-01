@@ -15,7 +15,7 @@ export async function GET() {
     return NextResponse.json({ authenticated: false, issue: "session_missing" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
-  const [user] = await db.select({ role: users.role, status: users.status, deletedAt: users.deletedAt, firstName: users.firstName, displayName: users.displayName })
+  const [user] = await db.select({ role: users.role, status: users.status, deletedAt: users.deletedAt, firstName: users.firstName, displayName: users.displayName, avatarStorageKey: users.avatarStorageKey })
     .from(users).where(eq(users.authId, data.user.id)).limit(1);
   if (!user || user.deletedAt || !ACTIVE_STATUSES.includes(user.status as (typeof ACTIVE_STATUSES)[number])) {
     return NextResponse.json({ authenticated: false, issue: "account_inactive" }, { status: 403, headers: { "Cache-Control": "no-store" } });
@@ -31,7 +31,7 @@ export async function GET() {
   }
 
   return NextResponse.json(
-    { authenticated: true, role: user.role, firstName: user.firstName?.trim() || user.displayName?.trim().split(/\s+/)[0] || null, assuranceLevel, issue: assuranceLevel === "aal2" || !MFA_REQUIRED_ROLES.includes(user.role) ? null : "mfa_not_verified" },
+    { authenticated: true, role: user.role, firstName: user.firstName?.trim() || user.displayName?.trim().split(/\s+/)[0] || null, hasProfilePhoto: Boolean(user.avatarStorageKey), assuranceLevel, issue: assuranceLevel === "aal2" || !MFA_REQUIRED_ROLES.includes(user.role) ? null : "mfa_not_verified" },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

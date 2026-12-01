@@ -27,6 +27,7 @@ export function ProfilePhotoControl() {
       }
       setPhotoUrl(`/api/portal/profile-photo?updated=${Date.now()}`);
       setAvailable(true);
+      window.dispatchEvent(new CustomEvent("dla:profile-photo-updated", { detail: { updated: Date.now() } }));
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Unable to upload profile photo. Check your connection.");
     } finally {
