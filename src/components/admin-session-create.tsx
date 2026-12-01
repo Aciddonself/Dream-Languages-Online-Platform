@@ -41,8 +41,8 @@ export function AdminSessionCreate({
   const [title, setTitle] = useState("");
   const [selectedClassId, setSelectedClassId] = useState(classes.length === 1 ? classes[0].id : "");
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [endsAt, setEndsAt] = useState("");
+  const [sessionDate, setSessionDate] = useState("");
+  const [sessionStartTime, setSessionStartTime] = useState("");
   const [room, setRoom] = useState("Google Meet Online Class");
   const [meetUrl, setMeetUrl] = useState("");
   const [recurring, setRecurring] = useState(false);
@@ -52,6 +52,10 @@ export function AdminSessionCreate({
   const [success, setSuccess] = useState("");
   const [createdMeetUrl, setCreatedMeetUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const endTimeLabel = sessionDate && sessionStartTime
+    ? new Intl.DateTimeFormat("en-UG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Kampala" })
+      .format(new Date(toKampalaDateTime(sessionDate, sessionStartTime, 2)))
+    : "two hours after the selected start time";
 
   // Filter classes by selected department
   const filteredClasses = selectedDeptId
@@ -68,17 +72,13 @@ export function AdminSessionCreate({
     }
   }
 
-  // Auto set end time to 1 hour after start time if empty
-  function handleStartsAtChange(val: string) {
-    setStartsAt(val);
-    if (val && !endsAt) {
-      const start = new Date(val);
-      start.setHours(start.getHours() + 1);
-      const isoLocal = new Date(start.getTime() - start.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16);
-      setEndsAt(isoLocal);
-    }
+  function toKampalaDateTime(date: string, time: string, addHours = 0) {
+    if (!date || !time) return "";
+    const [hour, minute] = time.split(":").map(Number);
+    const totalMinutes = hour * 60 + minute + addHours * 60;
+    const normalizedHour = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+    const normalizedMinute = String(totalMinutes % 60).padStart(2, "0");
+    return new Date(`${date}T${normalizedHour}:${normalizedMinute}:00+03:00`).toISOString();
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -92,6 +92,10 @@ export function AdminSessionCreate({
         : "No class is assigned to your account yet. Ask an administrator to assign your teacher account to a class in Admin → Users.");
       return;
     }
+    if (!sessionDate || !sessionStartTime) {
+      setError("Choose a class date and a two-hour time slot.");
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -103,8 +107,8 @@ export function AdminSessionCreate({
           classId: selectedClassId || undefined,
           departmentId: selectedDeptId || undefined,
           teacherId: selectedTeacherId || undefined,
-          startsAt: startsAt ? new Date(startsAt).toISOString() : "",
-          endsAt: endsAt ? new Date(endsAt).toISOString() : "",
+          startsAt: toKampalaDateTime(sessionDate, sessionStartTime),
+          endsAt: toKampalaDateTime(sessionDate, sessionStartTime, 2),
           room,
           meetUrl: meetUrl || undefined,
           recurring,
@@ -127,8 +131,8 @@ export function AdminSessionCreate({
       // Reset
       setTitle("");
       setSelectedClassId(classRequired && classes.length === 1 ? classes[0].id : "");
-      setStartsAt("");
-      setEndsAt("");
+      setSessionDate("");
+      setSessionStartTime("");
       setMeetUrl("");
 
       if (onSuccess) onSuccess();
@@ -245,31 +249,35 @@ export function AdminSessionCreate({
         />
       </div>
 
-      {/* Start and End Times */}
+      {/* School day and two hour class slot */}
       <div className="grid gap-1.5">
-        <label htmlFor={`${formId}-starts`} className="text-xs font-semibold opacity-80">
-          Start Date & Time
+        <label htmlFor={`${formId}-date`} className="text-xs font-semibold opacity-80">
+          Class date
         </label>
         <GlassInput
-          id={`${formId}-starts`}
-          type="datetime-local"
+          id={`${formId}-date`}
+          type="date"
           required
-          value={startsAt}
-          onChange={(e) => handleStartsAtChange(e.target.value)}
+          value={sessionDate}
+          onChange={(e) => setSessionDate(e.target.value)}
         />
       </div>
 
       <div className="grid gap-1.5">
-        <label htmlFor={`${formId}-ends`} className="text-xs font-semibold opacity-80">
-          End Date & Time
+        <label htmlFor={`${formId}-slot`} className="text-xs font-semibold opacity-80">
+          Select a class start time
         </label>
         <GlassInput
-          id={`${formId}-ends`}
-          type="datetime-local"
+          id={`${formId}-slot`}
+          type="time"
+          min="08:00"
+          max="18:00"
+          step={900}
           required
-          value={endsAt}
-          onChange={(e) => setEndsAt(e.target.value)}
+          value={sessionStartTime}
+          onChange={(e) => setSessionStartTime(e.target.value)}
         />
+        <p className="text-xs opacity-65">Choose a morning, afternoon, or evening start in 15-minute increments. It ends at {endTimeLabel}. All times are East Africa Time; classes must finish by 8:00 p.m.</p>
       </div>
 
       {/* Google Meet Link */}

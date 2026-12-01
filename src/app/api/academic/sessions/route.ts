@@ -26,6 +26,17 @@ const schema = z.object({
   path: ["meetUrl"],
 });
 
+function kampalaClock(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(date);
+  return Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)])) as {
+    year: number; month: number; day: number; hour: number; minute: number;
+  };
+}
+
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
@@ -53,8 +64,21 @@ export async function POST(request: Request) {
   if (startsAt <= new Date()) {
     return NextResponse.json({ error: "Choose a future start time for the class" }, { status: 400 });
   }
-  if (endsAt.getTime() - startsAt.getTime() > 12 * 60 * 60_000) {
-    return NextResponse.json({ error: "A class session cannot be longer than 12 hours" }, { status: 400 });
+  const startClock = kampalaClock(startsAt);
+  const endClock = kampalaClock(endsAt);
+  const isSelectableStartTime = startClock.hour >= 8
+    && startClock.hour <= 18
+    && [0, 15, 30, 45].includes(startClock.minute);
+  const endsByEightPm = endClock.hour < 20 || (endClock.hour === 20 && endClock.minute === 0);
+  const sameKampalaDate = startClock.year === endClock.year && startClock.month === endClock.month && startClock.day === endClock.day;
+  const isTwoHourSchoolSlot = isSelectableStartTime
+    && endClock.hour === startClock.hour + 2
+    && endClock.minute === startClock.minute
+    && endsByEightPm
+    && sameKampalaDate
+    && endsAt.getTime() - startsAt.getTime() === 2 * 60 * 60_000;
+  if (!isTwoHourSchoolSlot) {
+    return NextResponse.json({ error: "Choose a start time in 15-minute increments between 8:00 a.m. and 6:00 p.m. East Africa Time. Each class lasts two hours and must end by 8:00 p.m." }, { status: 400 });
   }
 
   let schoolClass: { id: string; teacherId: string | null; departmentId: string | null } | undefined;

@@ -78,7 +78,7 @@ export default async function TeacherExamsPage() {
       <h1 className="display-font text-3xl font-bold mb-2">Assessments and Results</h1>
       <p className="text-sm opacity-65 mb-5">Create class assessments and publish marks. A final-examination score of 65% or higher advances the student when a next-level class is available. The Head of Academics records documented exceptions.</p>
       <GlassCard className="p-5 mb-5"><AssessmentManager classes={schoolClasses} exams={assessmentList} students={students} canReviewPromotion={!teacherOnly} /></GlassCard>
-      <GlassCard className="p-5 mb-5">
+      <GlassCard id="report-cards" className="p-5 mb-5 scroll-mt-4">
         <h2 className="mb-3 font-semibold">Submitted online assessments</h2>
         <p className="mb-4 text-sm opacity-65">Review each auto-graded score and publish it to the student&apos;s official results.</p>
         <AssessmentAttempts attempts={submittedAttempts} />

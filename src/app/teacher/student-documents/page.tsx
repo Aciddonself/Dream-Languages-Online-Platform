@@ -52,8 +52,9 @@ export default async function TeacherStudentDocumentsPage() {
   return (
     <PortalShell title="Student Documents" nav={nav}>
       <h1 className="display-font mb-2 text-3xl font-bold">Student ID and report card stamps</h1>
+      <p id="report-cards" className="mb-2 scroll-mt-4 text-sm opacity-70">Published assessment results form the student report card. The saved DLA stamp appears when the student downloads the report.</p>
       <p className="mb-5 text-sm opacity-70">Stamp documents only for students enrolled in your assigned classes. Enter the signatory name and title to print on the official DLA stamp.</p>
-      <div className="grid gap-3">
+      <div id="stamp-controls" className="grid scroll-mt-4 gap-3">
         {students.length ? students.map((student) => (
           <GlassCard key={student.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
             <div className="flex items-center gap-3">

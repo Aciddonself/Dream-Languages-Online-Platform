@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { classes, departments, timetableSessions } from "@/db/schema";
 import { asc, desc, eq, isNull } from "drizzle-orm";
 import { googleCalendarConnectionStatus, googleCalendarIsConfigured } from "@/lib/google-calendar";
+import Link from "next/link";
 
 const nav = [{ href: "/admin", label: "Dashboard", icon: "🏠" }, { href: "/admin/academic", label: "Academic", icon: "🎓" }];
 
@@ -22,6 +23,11 @@ export default async function AdminAcademic() {
     <PortalShell title="Academic Structure" nav={nav}>
       <h1 className="display-font text-2xl font-bold mb-4">Academic Structure</h1>
       <div className="grid gap-4">
+        <GlassCard id="report-cards" className="p-5" strong>
+          <h2 className="mb-2 font-semibold">DLA report card template</h2>
+          <p className="mb-3 text-sm opacity-70">Student report cards are generated from computed, published assessment results. The student name, language class, scores, grades, and saved DLA digital stamp are added when the student downloads the report from their portal.</p>
+          <Link href="/admin/users?role=student#official-documents" className="btn-glass inline-flex px-4 py-2 font-semibold">Manage student stamps</Link>
+        </GlassCard>
         <GoogleCalendarIntegration initialStatus={{ ...googleStatus, configured: googleCalendarIsConfigured() }} />
         <GlassCard className="p-6" strong>
           <h2 className="font-semibold mb-2">Schedule a class or online lesson</h2>
