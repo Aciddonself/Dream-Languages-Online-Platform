@@ -4,9 +4,15 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, invoices, payments, receipts, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { createDlaDigitalStampJpeg, createPaymentReceiptPdf, readDlaLogoJpeg } from "@/lib/pdf";
+import { createPaymentReceiptPdf, readDlaLogoJpeg } from "@/lib/pdf";
 
-function kampalaDateTime(date: Date) {
+function validDate(value: unknown, fallback: Date) {
+  const date = value instanceof Date ? value : new Date(typeof value === "string" || typeof value === "number" ? value : Number.NaN);
+  return Number.isNaN(date.getTime()) ? fallback : date;
+}
+
+function kampalaDateTime(dateValue: unknown, fallback: Date) {
+  const date = validDate(dateValue, fallback);
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: "Africa/Kampala",
     day: "2-digit",
@@ -83,8 +89,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
   }
 
   const name = payment.studentName ?? ([payment.firstName, payment.lastName].filter(Boolean).join(" ") || "Student");
+  const issuedAt = validDate(receipt.issuedAt, new Date());
+  const paidAt = validDate(payment.paidAt, issuedAt);
   const logoJpeg = await readDlaLogoJpeg();
-  const sealJpeg = await createDlaDigitalStampJpeg(kampalaStampDate(receipt.issuedAt), logoJpeg);
   const pdf = createPaymentReceiptPdf({
     receiptNumber: receipt.number,
     studentName: name,
@@ -93,10 +100,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
     amount: `${payment.currency} ${payment.amount.toLocaleString("en-UG")}`,
     method: payment.method.replaceAll("_", " ").toUpperCase(),
     reference: payment.reference ?? "Not provided",
-    paidAt: kampalaDateTime(payment.paidAt),
-    issuedAt: kampalaDateTime(receipt.issuedAt),
+    paidAt: kampalaDateTime(paidAt, issuedAt),
+    issuedAt: kampalaDateTime(issuedAt, issuedAt),
+    stampDate: kampalaStampDate(issuedAt),
     logoJpeg,
-    sealJpeg,
   });
   return new Response(pdf, {
     headers: {

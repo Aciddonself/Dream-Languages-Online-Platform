@@ -232,15 +232,14 @@ export type PaymentReceiptPdfData = {
   reference: string;
   paidAt: string;
   issuedAt: string;
+  stampDate: string;
   logoJpeg: Uint8Array;
-  sealJpeg: Uint8Array;
 };
 
 /** Branded, single page payment receipt matching the DLA report document identity. */
 export function createPaymentReceiptPdf(data: PaymentReceiptPdfData) {
   const logo = getJpegInfo(data.logoJpeg);
-  const seal = getJpegInfo(data.sealJpeg);
-  if (!logo || !seal) throw new Error("The receipt logo or official date stamp is invalid.");
+  if (!logo) throw new Error("The receipt logo is invalid.");
 
   const commands: string[] = [];
   const rect = (x: number, y: number, w: number, h: number, color: string) => commands.push(`${color} rg ${x} ${y} ${w} ${h} re f`);
@@ -288,7 +287,12 @@ export function createPaymentReceiptPdf(data: PaymentReceiptPdfData) {
 
   text("This receipt confirms payment recorded by Dream Languages Uganda.", 42, 218, 9);
   text("Keep this document for your records. Contact the finance office for questions.", 42, 202, 8);
-  commands.push("q 112 0 0 112 430 66 cm /DlaSeal Do Q");
+  commands.push("0.08 0.20 0.38 RG 1.5 w 486 122 m 514.7 122 538 145.3 538 174 c 538 202.7 514.7 226 486 226 c 457.3 226 434 202.7 434 174 c 434 145.3 457.3 122 486 122 c S");
+  commands.push("0.08 0.20 0.38 RG 0.7 w 486 128 m 511.9 128 532 148.1 532 174 c 532 199.9 511.9 220 486 220 c 460.1 220 440 199.9 440 174 c 440 148.1 460.1 128 486 128 c S");
+  text("DLA", 470, 188, 12, true, "0.08 0.20 0.38");
+  rect(448, 158, 76, 18, "0.69 0.08 0.12");
+  text(data.stampDate, 453, 164, 8, true, "1 1 1");
+  text("OFFICIAL", 465, 143, 7, true, "0.08 0.20 0.38");
   text("Authorized finance record", 42, 108, 8, true, "0.08 0.20 0.38");
   text("System issued with the official DLA date stamp", 42, 93, 8, false, "0.35 0.41 0.49");
   line(42, 60, 553, 60, "0.82 0.63 0.22", 1.2);
@@ -300,13 +304,11 @@ export function createPaymentReceiptPdf(data: PaymentReceiptPdfData) {
     "<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /DlaLogo 7 0 R /DlaSeal 8 0 R >> >> /Contents 6 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /DlaLogo 7 0 R >> >> /Contents 6 0 R >>",
     `<< /Length ${Buffer.byteLength(stream, "ascii")} >>\nstream\n${stream}\nendstream`,
   ];
-  for (const [image, info] of [[data.logoJpeg, logo], [data.sealJpeg, seal]] as const) {
-    const header = Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${info.width} /Height ${info.height} /ColorSpace /${info.colorSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.byteLength} >>\nstream\n`, "ascii");
-    objects.push(Buffer.concat([header, Buffer.from(image), Buffer.from("\nendstream", "ascii")]));
-  }
+  const logoHeader = Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${logo.width} /Height ${logo.height} /ColorSpace /${logo.colorSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length ${data.logoJpeg.byteLength} >>\nstream\n`, "ascii");
+  objects.push(Buffer.concat([logoHeader, Buffer.from(data.logoJpeg), Buffer.from("\nendstream", "ascii")]));
   const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n", "ascii")];
   const offsets = [0];
   let offset = chunks[0].length;
