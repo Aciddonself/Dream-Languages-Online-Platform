@@ -155,6 +155,7 @@ const teacher = build("/teacher", {
     ["exams", "Tests and Exams", "📝"],
     ["results", "Results", "📊"],
     ["gradebook", "Gradebook", "📒"],
+    ["student-documents", "Student document stamps", "🪪"],
     ["resits", "Resit / Re-mark requests", "🔁"],
   ],
   Account: [

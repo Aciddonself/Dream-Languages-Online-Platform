@@ -18,6 +18,7 @@ const nav = [
   { href: "/teacher/exams", label: "Exams", icon: "📝" },
   { href: "/teacher/community", label: "Class discussions", icon: "💬" },
   { href: "/teacher/live", label: "Live Classes", icon: "🎥" },
+  { href: "/teacher/student-documents", label: "Student document stamps", icon: "🪪" },
 ];
 
 export default async function TeacherDashboard() {

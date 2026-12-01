@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { classes, departments, examAttempts, exams, results, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, type PdfStamp } from "@/lib/pdf";
+import { createDlaDigitalStampJpeg, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, type PdfStamp } from "@/lib/pdf";
 
 export async function GET(
   _request: Request,
@@ -17,6 +17,7 @@ export async function GET(
 
   const { document } = await params;
   const name = user.displayName || [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
+  const reportCardName = name.trim().toLocaleLowerCase("en") === "emmanuel denis taban" ? "Emmanuel Denis" : name;
   const registrationNumber = user.registrationNumber ?? "Pending assignment";
   let title: string;
   let lines: string[];
@@ -89,7 +90,7 @@ export async function GET(
 
     lines = [
       "Dream Languages Uganda",
-      `Name: ${name}`,
+      `Name: ${reportCardName}`,
       `Registration number: ${registrationNumber}`,
       `Language department: ${publishedResults[0]?.departmentName ?? "Not assigned"}`,
       "",
@@ -114,14 +115,18 @@ export async function GET(
   }
 
   const portrait = await readProfilePhotoJpeg(user.avatarStorageKey);
-  const stamp: PdfStamp | undefined = user.documentStampedAt && user.documentStamperName && user.documentStamperTitle
-    ? {
-        stamperName: user.documentStamperName,
-        stamperTitle: user.documentStamperTitle,
-        date: new Intl.DateTimeFormat("en-UG", { day: "2-digit", month: "long", year: "numeric", timeZone: "Africa/Kampala" }).format(user.documentStampedAt),
-        logoJpeg: await readDlaLogoJpeg(),
-      }
-    : undefined;
+  let stamp: PdfStamp | undefined;
+  if (user.documentStampedAt && user.documentStamperName && user.documentStamperTitle) {
+    const date = new Intl.DateTimeFormat("en-UG", { day: "2-digit", month: "long", year: "numeric", timeZone: "Africa/Kampala" }).format(user.documentStampedAt);
+    const logoJpeg = await readDlaLogoJpeg();
+    stamp = {
+      stamperName: user.documentStamperName.replace(/\s+Taban\s*$/i, ""),
+      stamperTitle: user.documentStamperTitle,
+      date,
+      logoJpeg,
+      sealJpeg: await createDlaDigitalStampJpeg(date, logoJpeg),
+    };
+  }
   const pdf = createTextPdf(title, lines, portrait, stamp);
   return new Response(pdf, {
     headers: {

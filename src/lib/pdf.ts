@@ -58,6 +58,27 @@ export async function readDlaLogoJpeg() {
   return new Uint8Array(logo);
 }
 
+function xmlText(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+export async function createDlaDigitalStampJpeg(date: string, logoJpeg: Uint8Array) {
+  const parts = date.trim().split(/\s+/);
+  const stampDate = parts.length >= 3 ? `${parts[0]} ${parts[1].slice(0, 3).toUpperCase()} ${parts[2]}` : date.toUpperCase();
+  const logo = Buffer.from(logoJpeg).toString("base64");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" font-family="Arial,Helvetica,sans-serif" text-anchor="middle">
+    <defs><path id="dlaStampTop" d="M 52 300 A 248 248 0 0 1 548 300"/><path id="dlaStampBottom" d="M 31 300 A 269 269 0 0 0 569 300"/></defs>
+    <g fill="none" stroke="#173f8a"><circle cx="300" cy="300" r="292" stroke-width="8"/><circle cx="300" cy="300" r="281" stroke-width="2"/><circle cx="300" cy="300" r="231" stroke-width="3.5"/></g>
+    <g fill="#173f8a" font-weight="700"><text font-size="37"><textPath href="#dlaStampTop" startOffset="50%" textLength="640" lengthAdjust="spacingAndGlyphs">DREAM LANGUAGES UGANDA</textPath></text><text font-size="31"><textPath href="#dlaStampBottom" startOffset="50%" textLength="470" lengthAdjust="spacingAndGlyphs">LEARN. GROW. BELONG</textPath></text><text x="45" y="312" font-size="30">★</text><text x="555" y="312" font-size="30">★</text></g>
+    <image href="data:image/jpeg;base64,${logo}" x="205" y="105" width="190" height="138" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="130" y="266" width="340" height="66" rx="7" fill="none" stroke="#b3141c" stroke-width="5"/><text x="300" y="312" fill="#b3141c" font-size="39" font-weight="700" letter-spacing="1.5">${xmlText(stampDate)}</text>
+    <g fill="#173f8a" font-size="17" font-weight="700"><text x="300" y="357" font-style="italic" font-size="18">Lifelong Training For All Ages</text><text x="300" y="382" font-size="16">P.O Box 123526, Kampala-GPO</text><text x="300" y="407" font-size="15">+256 775 566 832 / +256 742 259 976</text><text x="300" y="432" font-size="15">info@dreamlanguagesug.online</text><text x="300" y="457" font-size="15">dreamlanguagesug.online</text></g>
+  </svg>`;
+  const image = await sharp(Buffer.from(svg)).resize(600, 600).jpeg({ quality: 92 }).toBuffer();
+  if (!getJpegInfo(image)) throw new Error("The DLA digital stamp could not be rendered.");
+  return new Uint8Array(image);
+}
+
 export function isProfilePhotoJpeg(jpeg: Uint8Array) {
   return getJpegInfo(jpeg) !== null;
 }
@@ -67,6 +88,7 @@ export type PdfStamp = {
   stamperTitle: string;
   date: string;
   logoJpeg: Uint8Array;
+  sealJpeg?: Uint8Array;
 };
 
 export function createTextPdf(title: string, lines: string[], portraitJpeg?: Uint8Array, stamp?: PdfStamp) {
@@ -107,16 +129,16 @@ export function createTextPdf(title: string, lines: string[], portraitJpeg?: Uin
     const stampPanel = stamp && pageIndex === pageLines.length - 1
       ? [
           "q 0.05 0.25 0.42 RG 1 w 48 30 500 78 re S Q",
-          "q 48 0 0 48 58 45 cm /DlaLogo Do Q",
+          "q 68 0 0 68 55 35 cm /DlaLogo Do Q",
           "BT",
           "/F1 9 Tf",
-          "112 88 Td",
+          "140 91 Td",
           "(OFFICIAL DLA DIGITAL STAMP) Tj",
           "/F1 10 Tf",
           "0 -17 Td",
           `(Date: ${pdfText(stamp.date)}) Tj`,
           "0 -15 Td",
-          `(Stamped by: ${pdfText(stamp.stamperName)}) Tj`,
+          `(Stamped by: ${pdfText(stamp.stamperName.replace(/\s+Taban\s*$/i, ""))}) Tj`,
           "0 -15 Td",
           `(Title: ${pdfText(stamp.stamperTitle)}) Tj`,
           "ET",
@@ -164,13 +186,14 @@ export function createTextPdf(title: string, lines: string[], portraitJpeg?: Uin
     objects.push(Buffer.concat([imageHeader, Buffer.from(portraitJpeg), Buffer.from("\nendstream", "ascii")]));
   }
   if (stamp) {
-    const logoInfo = getJpegInfo(stamp.logoJpeg);
-    if (!logoInfo) throw new Error("The DLA logo is not a supported JPEG image.");
+    const stampImage = stamp.sealJpeg ?? stamp.logoJpeg;
+    const logoInfo = getJpegInfo(stampImage);
+    if (!logoInfo) throw new Error("The DLA digital stamp is not a supported JPEG image.");
     const imageHeader = Buffer.from(
-      `<< /Type /XObject /Subtype /Image /Width ${logoInfo.width} /Height ${logoInfo.height} /ColorSpace /${logoInfo.colorSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length ${stamp.logoJpeg.byteLength} >>\nstream\n`,
+      `<< /Type /XObject /Subtype /Image /Width ${logoInfo.width} /Height ${logoInfo.height} /ColorSpace /${logoInfo.colorSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length ${stampImage.byteLength} >>\nstream\n`,
       "ascii",
     );
-    objects.push(Buffer.concat([imageHeader, Buffer.from(stamp.logoJpeg), Buffer.from("\nendstream", "ascii")]));
+    objects.push(Buffer.concat([imageHeader, Buffer.from(stampImage), Buffer.from("\nendstream", "ascii")]));
   }
 
   const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n", "ascii")];
