@@ -1147,6 +1147,14 @@ select:disabled, input:disabled, textarea:disabled { opacity: .6; }
   box-shadow: 13px 13px 26px var(--neo-dark), -13px -13px 26px var(--neo-light);
 }
 .reduce-transparency .glass { background: var(--neo-bg) !important; }
+/* Keep dashboard panels readable over scrolling content in every portal theme. */
+.portal-shell .portal-main .glass,
+.portal-shell .portal-main .kpi-card,
+.portal-shell .portal-main .dash-card {
+  background: var(--portal-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 
 /* Neumorphism - pressed-in fields */
 input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="submit"], [type="button"], .sr-only),
