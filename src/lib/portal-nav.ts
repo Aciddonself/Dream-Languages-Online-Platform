@@ -6,7 +6,7 @@ function build(base: string, groups: Record<string, Entry[]>, overviewHref = bas
   const items: NavItem[] = [];
   for (const [group, entries] of Object.entries(groups)) {
     for (const [slug, label, icon] of entries) {
-      items.push({ href: slug === "" ? overviewHref : `${base}/${slug}`, label, icon, group });
+      items.push({ href: slug.startsWith("/") ? slug : slug === "" ? overviewHref : `${base}/${slug}`, label, icon, group });
     }
   }
   return items;
@@ -16,8 +16,8 @@ const admin = build("/admin", {
   Dashboards: [
     ["", "Overview (KPIs)", "🏠"],
     ["dashboard-academics", "Academics", "🎓"],
-    ["dashboard-finance", "Finance", "💰"],
-    ["dashboard-attendance", "Attendance", "✅"],
+    ["/admin/finance", "Finance dashboard", "💰"],
+    ["/admin/attendance", "Attendance dashboard", "✅"],
     ["dashboard-safety", "Safety", "🛡️"],
   ],
   Apps: [
@@ -45,7 +45,7 @@ const admin = build("/admin", {
     ["classes", "Classes", "🏫"],
     ["timetable", "Timetable", "⏱️"],
     ["live-classes", "Live Classes", "🎥"],
-    ["attendance", "Attendance", "✅"],
+    ["/admin/attendance", "Attendance records", "✅"],
     ["exams", "Exams and Tests", "📝"],
     ["results", "Review and publish results", "📊"],
     ["report-cards", "Report card template", "🧾"],
@@ -58,7 +58,7 @@ const admin = build("/admin", {
     ["weekly-cashbook", "Weekly cashbook", "🧾"],
     ["student-fees", "Student fees by language", "🧮"],
     ["fee-structures", "Fee structures", "🏷️"],
-    ["payments", "Payments", "💳"],
+    ["/finance/payments", "Record a payment", "💳"],
     ["holds", "Holds", "⏸️"],
     ["receipts", "Receipts", "🧾"],
     ["refunds", "Refunds", "↩️"],

@@ -20,7 +20,7 @@ const nav = [
 ];
 
 export default async function HocAttendancePage({ searchParams }: { searchParams: Promise<{ departmentId?: string; studyMode?: string; q?: string }> }) {
-  await requireRole(["head_academics", "super_admin"]);
+  await requireRole(["head_academics", "super_admin", "admin"]);
   const { departmentId = "", studyMode = "", q = "" } = await searchParams;
   const search = q.trim().slice(0, 80);
   const languageDepartments = await db.select({ id: departments.id, name: departments.name }).from(departments)
