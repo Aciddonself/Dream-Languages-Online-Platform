@@ -175,7 +175,6 @@ const finance = build("/finance", {
   ],
   Finance: [
     ["/finance/students", "Assign student fees", "🏷️"],
-    ["students", "Student fees by language", "🧮"],
     ["verification", "Payment verification queue", "🔍"],
     ["payments", "Record payment", "💳"],
     ["receipts", "Receipts", "🧾"],

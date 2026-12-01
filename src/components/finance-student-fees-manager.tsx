@@ -10,13 +10,19 @@ type Receipt = { paymentId: string; amount: number; currency: string; method: st
 type Student = { id: string; name: string; email: string; registrationNumber: string | null; departmentId: string | null; departmentName: string | null; studyMode: string | null; currentLevelId: string | null; currentLevelCode: string | null; schedules: Schedule[]; receipts: Receipt[] };
 
 export function FinanceStudentFeesManager({ students, levels }: { students: Student[]; levels: Level[] }) {
-  const [group, setGroup] = useState<"balance" | "clear">("balance");
   const studentsWithBalance = useMemo(() => students.filter((student) => student.schedules.some((schedule) => schedule.amount > schedule.paid)), [students]);
-  const studentsWithoutBalance = useMemo(() => students.filter((student) => !student.schedules.some((schedule) => schedule.amount > schedule.paid)), [students]);
-  const visibleStudents = group === "balance" ? studentsWithBalance : studentsWithoutBalance;
+  const studentsWithoutBalance = useMemo(() => students.filter((student) => student.schedules.length > 0 && !student.schedules.some((schedule) => schedule.amount > schedule.paid)), [students]);
+  const studentsNeedingSetup = useMemo(() => students.filter((student) => student.schedules.length === 0), [students]);
+  const [group, setGroup] = useState<"balance" | "clear" | "setup">(() =>
+    studentsNeedingSetup.length ? "setup" : studentsWithBalance.length ? "balance" : "clear",
+  );
+  const visibleStudents = group === "balance" ? studentsWithBalance : group === "setup" ? studentsNeedingSetup : studentsWithoutBalance;
   if (!students.length) return <GlassCard className="p-5 text-sm opacity-70">No active or registered students match this search.</GlassCard>;
   return <div className="grid gap-4">
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter students by fee balance">
+      <button type="button" role="tab" aria-selected={group === "setup"} onClick={() => setGroup("setup")} className={`rounded-xl border px-4 py-2 text-sm font-semibold ${group === "setup" ? "border-[var(--accent)] bg-[var(--accent)]/15" : "border-[var(--border)]"}`}>
+        Fee setup needed <span className="ml-1 rounded-full bg-black/10 px-2 py-0.5">{studentsNeedingSetup.length}</span>
+      </button>
       <button type="button" role="tab" aria-selected={group === "balance"} onClick={() => setGroup("balance")} className={`rounded-xl border px-4 py-2 text-sm font-semibold ${group === "balance" ? "border-[var(--accent)] bg-[var(--accent)]/15" : "border-[var(--border)]"}`}>
         Balance due <span className="ml-1 rounded-full bg-black/10 px-2 py-0.5">{studentsWithBalance.length}</span>
       </button>
@@ -24,7 +30,7 @@ export function FinanceStudentFeesManager({ students, levels }: { students: Stud
         No balance due <span className="ml-1 rounded-full bg-black/10 px-2 py-0.5">{studentsWithoutBalance.length}</span>
       </button>
     </div>
-    {!visibleStudents.length ? <GlassCard className="p-5 text-sm opacity-70">{group === "balance" ? "No students currently have a balance due." : "No students without a balance match this search."}</GlassCard> : <div className="grid gap-4">{visibleStudents.map((student) => {
+    {!visibleStudents.length ? <GlassCard className="p-5 text-sm opacity-70">{group === "balance" ? "No students currently have a balance due." : group === "setup" ? "Every student in this view already has a fee schedule." : "No students with settled fee schedules match this search."}</GlassCard> : <div className="grid gap-4">{visibleStudents.map((student) => {
     const options = levels.filter((level) => level.departmentId === student.departmentId);
     return <GlassCard key={student.id} className="space-y-4 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-3">

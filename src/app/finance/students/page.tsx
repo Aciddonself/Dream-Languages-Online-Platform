@@ -108,7 +108,7 @@ export default async function FinanceStudentsPage({ searchParams }: { searchPara
   });
   return <PortalShell title="Students by language" nav={nav}>
     <h1 className="display-font mb-2 text-3xl font-bold">Student fees by language and level</h1>
-    <p className="mb-5 text-sm opacity-70">All active and registered students appear here, including learners with no balance or no fee schedule. Online and physical learners remain in the same student records and can be filtered by study mode.</p>
+    <p className="mb-5 text-sm opacity-70">All active and registered students appear here, including learners with no balance or no fee schedule. Students who need a first fee schedule open in the Fee setup needed tab. Online and physical learners remain in the same student records and can be filtered by study mode.</p>
     <GlassCard className="mb-5 p-4">
       <form method="get" className="flex flex-wrap gap-2">
         <input name="q" defaultValue={term} placeholder="Search name, email or registration number" className="glass min-w-56 flex-1 px-4 py-2.5" />
