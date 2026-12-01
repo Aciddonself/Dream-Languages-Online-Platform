@@ -32,12 +32,13 @@ export default async function AdminReportCardsPage() {
         <GlassCard className="p-5" strong>
           <h2 className="mb-3 text-lg font-semibold">Prepare student report cards</h2>
           <ol className="list-inside list-decimal space-y-2 text-sm opacity-80">
-            <li>Teachers compute scores and submit them for publishing.</li>
-            <li>Publish the approved result so it appears in the student report.</li>
-            <li>Apply or update the school stamp on the student record.</li>
+            <li>Teachers compute scores and submit them for admin or HOD review.</li>
+            <li>Review the student record and apply or confirm the official stamp.</li>
+            <li>Publish the approved result so it appears in the student portal.</li>
             <li>The student downloads the updated report from their portal.</li>
           </ol>
           <Link href="/admin/users?role=student#official-documents" className="btn-glass btn-glass-primary mt-5 inline-flex px-4 py-2 font-semibold">Manage student stamps</Link>
+          <Link href="/admin/results" className="btn-glass mt-3 inline-flex px-4 py-2 font-semibold">Review submitted results</Link>
         </GlassCard>
       </div>
     </PortalShell>

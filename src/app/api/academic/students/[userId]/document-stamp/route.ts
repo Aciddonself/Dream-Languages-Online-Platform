@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { auditLogs, classes, enrolments, users } from "@/db/schema";
+import { auditLogs, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { z } from "zod";
@@ -12,8 +12,8 @@ export async function POST(
 ) {
   const actor = await getCurrentUser();
   if (!actor) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
-  if (!["super_admin", "head_academics", "admin", "teacher"].includes(actor.role)) {
-    return NextResponse.json({ error: "Staff access required" }, { status: 403 });
+  if (!["super_admin", "head_academics", "admin"].includes(actor.role)) {
+    return NextResponse.json({ error: "Only an administrator or Head of Academics can stamp student documents" }, { status: 403 });
   }
   const limited = await rateLimit("student-document-stamp", actor.id, 30, "10 m");
   if (!limited.ok) return tooManyRequests(limited.retryAfter);
@@ -36,20 +36,6 @@ export async function POST(
     ))
     .limit(1);
   if (!student) return NextResponse.json({ error: "Student account not found" }, { status: 404 });
-
-  if (actor.role === "teacher") {
-    const [assignment] = await db.select({ classId: classes.id })
-      .from(enrolments)
-      .innerJoin(classes, eq(enrolments.classId, classes.id))
-      .where(and(
-        eq(enrolments.studentId, student.id),
-        eq(enrolments.status, "active"),
-        eq(classes.teacherId, actor.id),
-        isNull(classes.deletedAt),
-      ))
-      .limit(1);
-    if (!assignment) return NextResponse.json({ error: "You can stamp documents only for students in your assigned classes." }, { status: 403 });
-  }
 
   const stampedAt = new Date();
   const stamperName = parsed.data.stamperName.replace(/\s+Taban\s*$/i, "");

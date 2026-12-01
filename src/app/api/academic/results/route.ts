@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, asc, count, eq, gt, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLogs, classes, enrolments, examAttempts, examQuestions, exams, levels, results, users } from "@/db/schema";
+import { auditLogs, enrolments, examAttempts, examQuestions, exams, results, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 
 const schema = z.object({
@@ -96,20 +96,20 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const { examId, studentId, score, grade, comments, specialCase, specialCaseReason } = parsed.data;
-  if (specialCase && !["head_academics", "super_admin", "admin"].includes(actor.role)) {
-    return NextResponse.json({ error: "Only the Head of Academics or school administrator can record a promotion exception" }, { status: 403 });
+  if (actor.role !== "teacher") {
+    return NextResponse.json({ error: "Only the assigned teacher can submit marks for review. Admin and HOD publish reviewed results." }, { status: 403 });
   }
-  if (specialCase && !specialCaseReason) {
-    return NextResponse.json({ error: "Document the reason for this special-case decision" }, { status: 400 });
+  if (specialCase || specialCaseReason) {
+    return NextResponse.json({ error: "Promotion decisions are recorded by admin or HOD during result review." }, { status: 403 });
   }
 
   const [exam] = await db.select().from(exams).where(eq(exams.id, examId)).limit(1);
   if (!exam) return NextResponse.json({ error: "Assessment not found" }, { status: 404 });
-  if (actor.role === "teacher" && exam.teacherId !== actor.id) {
-    return NextResponse.json({ error: "You can only publish marks for your own assessments" }, { status: 403 });
+  if (exam.teacherId !== actor.id) {
+    return NextResponse.json({ error: "You can submit marks only for your own assessments" }, { status: 403 });
   }
   const examClassId = exam.classId;
-  if (!examClassId) return NextResponse.json({ error: "Assign this assessment to a class before publishing results" }, { status: 409 });
+  if (!examClassId) return NextResponse.json({ error: "Assign this assessment to a class before submitting results" }, { status: 409 });
   const [student] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, studentId), eq(users.role, "student"))).limit(1);
   if (!student) return NextResponse.json({ error: "Student account not found" }, { status: 404 });
   const [enrollment] = await db.select({ id: enrolments.id }).from(enrolments).where(and(
@@ -139,77 +139,6 @@ export async function POST(request: Request) {
   const outcome = await db.transaction(async (tx: any) => {
     const [existing] = await tx.select().from(results).where(and(eq(results.studentId, student.id), eq(results.examId, exam.id))).limit(1);
     if (existing?.published) return { error: "This result has already been published. Contact the Head of Academics for a correction.", status: 409 as const };
-
-    let promotionStatus: string | null = null;
-    let promotionReason: string | null = null;
-    let promotionReviewedBy: string | null = null;
-    let promotedAt: Date | null = null;
-    let nextClassId: string | null = null;
-    let previousClassId: string | null = null;
-
-    if (exam.assessmentType === "final_exam") {
-      promotionReviewedBy = specialCase ? actor.id : null;
-      if (specialCase) {
-        promotionStatus = "held";
-        promotionReason = specialCaseReason!;
-      } else if (score < 65) {
-        promotionStatus = "not_eligible";
-        promotionReason = "Final examination score is below the 65% pass mark.";
-      } else {
-        const [currentEnrollment] = await tx.select({
-          id: enrolments.id,
-          classId: classes.id,
-          departmentId: classes.departmentId,
-          programmeId: classes.programmeId,
-          levelId: classes.levelId,
-          currentLevelOrder: levels.order,
-        }).from(enrolments)
-          .innerJoin(classes, eq(enrolments.classId, classes.id))
-          .leftJoin(levels, eq(classes.levelId, levels.id))
-          .where(and(eq(enrolments.studentId, student.id), eq(enrolments.classId, examClassId), eq(enrolments.status, "active")))
-          .limit(1);
-        previousClassId = currentEnrollment?.classId ?? null;
-        if (!currentEnrollment?.levelId || currentEnrollment.currentLevelOrder === null) {
-          promotionStatus = "pending";
-          promotionReason = "No current academic level is assigned; academic staff must complete the placement.";
-        } else {
-          const departmentFilter = currentEnrollment.departmentId
-            ? eq(levels.departmentId, currentEnrollment.departmentId)
-            : isNull(levels.departmentId);
-          const [nextLevel] = await tx.select({ id: levels.id }).from(levels)
-            .where(and(departmentFilter, gt(levels.order, currentEnrollment.currentLevelOrder)))
-            .orderBy(asc(levels.order)).limit(1);
-          const nextClasses = nextLevel
-            ? await tx.select({
-                id: classes.id,
-                name: classes.name,
-                capacity: classes.capacity,
-                studentCount: count(enrolments.id),
-              }).from(classes)
-                .leftJoin(enrolments, and(eq(enrolments.classId, classes.id), eq(enrolments.status, "active")))
-                .where(and(
-                  eq(classes.levelId, nextLevel.id),
-                  currentEnrollment.programmeId ? eq(classes.programmeId, currentEnrollment.programmeId) : isNull(classes.programmeId),
-                  currentEnrollment.departmentId ? eq(classes.departmentId, currentEnrollment.departmentId) : isNull(classes.departmentId),
-                  isNull(classes.deletedAt),
-                ))
-                .groupBy(classes.id)
-                .orderBy(asc(classes.name))
-            : [];
-          const targetClass = nextClasses.find((candidate: { capacity: number | null; studentCount: number | bigint }) => candidate.capacity === null || Number(candidate.studentCount) < candidate.capacity);
-          if (targetClass) {
-            nextClassId = targetClass.id;
-            promotionStatus = "promoted";
-            promotionReason = `Passed the final examination with ${score}%; advanced to ${targetClass.name}.`;
-            promotedAt = new Date();
-          } else {
-            promotionStatus = "pending";
-            promotionReason = nextLevel ? "No available class is configured at the next level." : "No higher level is configured for this programme.";
-          }
-        }
-      }
-    }
-
     const resultValues = {
       studentId: student.id,
       examId: exam.id,
@@ -217,39 +146,26 @@ export async function POST(request: Request) {
       score,
       grade: grade || null,
       comments: comments || null,
-      published: true,
-      publishedAt: new Date(),
-      promotionStatus,
-      promotionReason,
-      promotionReviewedBy,
-      promotedAt,
+      published: false,
+      publishedAt: null,
+      promotionStatus: "pending",
+      promotionReason: exam.assessmentType === "final_exam" ? "Awaiting admin or HOD review before the promotion decision." : null,
+      promotionReviewedBy: null,
+      promotedAt: null,
     };
-    const [publishedResult] = existing
+    const [pendingResult] = existing
       ? await tx.update(results).set(resultValues).where(eq(results.id, existing.id)).returning({ id: results.id })
       : await tx.insert(results).values(resultValues).returning({ id: results.id });
-
-    if (nextClassId && previousClassId) {
-      await tx.update(enrolments).set({ status: "completed" }).where(eq(enrolments.id, enrollment.id));
-      await tx.insert(enrolments).values({ studentId: student.id, classId: nextClassId, status: "active" }).onConflictDoNothing();
-      await tx.insert(auditLogs).values({
-        actorId: actor.id,
-        action: "auto_promote_student",
-        entityType: "user",
-        entityId: student.id,
-        before: { classId: previousClassId },
-        after: { classId: nextClassId, examId: exam.id, score },
-      });
-    }
     await tx.insert(auditLogs).values({
       actorId: actor.id,
-      action: "publish_result",
+      action: "submit_result_for_review",
       entityType: "result",
-      entityId: publishedResult.id,
-      after: { studentId: student.id, examId: exam.id, score, assessmentType: exam.assessmentType, promotionStatus },
+      entityId: pendingResult.id,
+      after: { studentId: student.id, examId: exam.id, score, assessmentType: exam.assessmentType },
     });
-    return { resultId: publishedResult.id, promotionStatus, promotionReason, nextClassId };
+    return { resultId: pendingResult.id };
   });
 
   if ("error" in outcome) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
-  return NextResponse.json({ ok: true, ...outcome }, { status: 201 });
+  return NextResponse.json({ ok: true, ...outcome, message: "Result submitted to admin and HOD for review." }, { status: 201 });
 }
