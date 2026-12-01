@@ -81,6 +81,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
           name: users.displayName,
           firstName: users.firstName,
           lastName: users.lastName,
+          studyMode: users.studyMode,
           avatarUrl: users.avatarStorageKey,
           attendanceId: attendance.id,
           status: attendance.status,
@@ -117,6 +118,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
       name: string | null;
       firstName: string | null;
       lastName: string | null;
+      studyMode: string | null;
       avatarUrl: string | null;
       attendanceId: string | null;
       status: string | null;

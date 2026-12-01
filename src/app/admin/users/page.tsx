@@ -25,9 +25,9 @@ const nav = [
   { href: "/admin/users", label: "Users", icon: "👥" },
 ];
 
-export default async function AdminUsers({ searchParams }: { searchParams: Promise<{ q?: string; role?: string; archived?: string; departmentId?: string }> }) {
+export default async function AdminUsers({ searchParams }: { searchParams: Promise<{ q?: string; role?: string; archived?: string; departmentId?: string; studyMode?: string }> }) {
   const actor = await requireRole(["super_admin", "admin"]);
-  const { q = "", role = "", archived, departmentId = "" } = await searchParams;
+  const { q = "", role = "", archived, departmentId = "", studyMode = "" } = await searchParams;
   const includeArchived = archived === "1";
   const term = q.trim().slice(0, 80);
   const languageDepartments = await db.select({ id: departments.id, name: departments.name }).from(departments)
@@ -76,6 +76,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
     includeArchived ? undefined : isNull(users.deletedAt),
     term ? or(ilike(users.registrationNumber, `%${term}%`), ilike(users.displayName, `%${term}%`), ilike(users.email, `%${term}%`)) : undefined,
     role ? eq(users.role, role as typeof users.$inferSelect.role) : undefined,
+    studyMode === "online" || studyMode === "physical" ? eq(users.studyMode, studyMode) : studyMode === "unspecified" ? isNull(users.studyMode) : undefined,
     departmentId === "unassigned" ? isNull(users.departmentId) : departmentId ? eq(users.departmentId, departmentId) : undefined,
     includeArchived ? undefined : ne(users.status, "archived"),
   ].filter(Boolean);
@@ -97,6 +98,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
       nextOfKinPhone: users.nextOfKinPhone,
       studyFormat: users.studyFormat,
       studyDurationMonths: users.studyDurationMonths,
+      studyMode: users.studyMode,
       requestedIntake: users.requestedIntake,
       avatarStorageKey: users.avatarStorageKey,
       documentStampedAt: users.documentStampedAt,
@@ -121,7 +123,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
       <h1 className="display-font text-2xl font-bold mb-4">User accounts</h1>
       <GlassCard className="p-4 mb-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm">{all.length} {includeArchived ? "account" : "active account"}{all.length === 1 ? "" : "s"}{term || role || departmentId ? " matching your filter" : ""}</p>
+          <p className="text-sm">{all.length} {includeArchived ? "account" : "active account"}{all.length === 1 ? "" : "s"}{term || role || departmentId || studyMode ? " matching your filter" : ""}</p>
           <Link href={includeArchived ? "/admin/users" : "/admin/users?archived=1"} className="font-semibold underline underline-offset-4">
             {includeArchived ? "Hide archived accounts" : "Show archived accounts"}
           </Link>
@@ -149,8 +151,11 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
             <option value="unassigned">Department unassigned</option>
             {languageDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
           </select>
+          <select name="studyMode" defaultValue={studyMode} className="glass min-w-40 px-3 py-2.5" aria-label="Filter by study mode">
+            <option value="">All study modes</option><option value="online">Online</option><option value="physical">Physical</option><option value="unspecified">Not specified</option>
+          </select>
           <button type="submit" className="glass px-4 py-2.5 font-semibold">Filter</button>
-          {(term || role || departmentId) && <Link href={includeArchived ? "/admin/users?archived=1" : "/admin/users"} className="glass px-4 py-2.5">Clear filters</Link>}
+          {(term || role || departmentId || studyMode) && <Link href={includeArchived ? "/admin/users?archived=1" : "/admin/users"} className="glass px-4 py-2.5">Clear filters</Link>}
         </form>
         <AdminUserCreate
           canCreateAdmin={actor.role === "super_admin"}
@@ -161,9 +166,9 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
       <GlassCard className="overflow-hidden">
         <p className="px-4 pt-3 text-xs opacity-70">Scroll the table horizontally to reach password, authenticator, admission, photo, and document controls.</p>
         <div className="admin-user-create-scroll w-full overflow-x-auto px-3 pb-3" role="region" aria-label="User account table. Scroll horizontally to see all controls." tabIndex={0}>
-          <table className="w-full min-w-[2200px] text-sm">
+          <table className="w-full min-w-[2360px] text-sm">
           <thead className="bg-white/5">
-            <tr><th className="text-left p-3">Name / photo</th><th className="text-left p-3">Registration no.</th><th className="text-left p-3">Language department</th><th className="text-left p-3">Assigned class</th><th className="text-left p-3">Email / login</th><th className="text-left p-3">Role held</th><th className="text-left p-3">Status</th><th className="text-left p-3">Edit / delete</th><th className="min-w-[240px] text-left p-3">Issue credentials</th><th className="text-left p-3">Admin authenticator</th><th className="text-left p-3">Admission</th><th className="text-left p-3">Passport photo</th><th className="text-left p-3">Official student documents</th></tr>
+            <tr><th className="text-left p-3">Name / photo</th><th className="text-left p-3">Registration no.</th><th className="text-left p-3">Language department</th><th className="text-left p-3">Study mode</th><th className="text-left p-3">Assigned class</th><th className="text-left p-3">Email / login</th><th className="text-left p-3">Role held</th><th className="text-left p-3">Status</th><th className="text-left p-3">Edit / delete</th><th className="min-w-[240px] text-left p-3">Issue credentials</th><th className="text-left p-3">Admin authenticator</th><th className="text-left p-3">Admission</th><th className="text-left p-3">Passport photo</th><th className="text-left p-3">Official student documents</th></tr>
           </thead>
           <tbody>
             {all.map((u) => (
@@ -195,6 +200,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                 </td>
                 <td className="p-3 font-mono text-xs">{u.registrationNumber ?? "Not assigned"}</td>
                 <td className="p-3">{u.departmentName ?? <span className="opacity-50">Not assigned</span>}</td>
+                <td className="p-3">{u.role === "student" || u.role === "applicant" ? u.studyMode === "online" ? "Online" : u.studyMode === "physical" ? "Physical" : <span className="opacity-50">Not specified</span> : <span className="opacity-50">Not applicable</span>}</td>
                 <td className="p-3">{(u.role === "teacher" || u.role === "student") && u.status !== "archived"
                   ? <AdminUserClassAssignment userId={u.id} role={u.role} departmentId={u.departmentId} assignedClassId={u.role === "student" ? classByStudent.get(u.id) ?? "" : ""} assignedLevelCodes={u.role === "teacher" ? assignedLevelCodesByTeacher.get(`${u.id}:${u.departmentId ?? ""}`) ?? [] : []} departments={languageDepartments} classes={classOptions} />
                   : <span className="opacity-50">Not applicable</span>}</td>

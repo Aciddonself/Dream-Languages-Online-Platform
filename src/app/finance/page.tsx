@@ -4,7 +4,8 @@ import { GlassCard, Badge } from "@/components/ui/glass";
 import Link from "next/link";
 import { db } from "@/db";
 import { feeSchedules, holds, payments, settings, users } from "@/db/schema";
-import { count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import { RevenueRateDashboard, type RevenuePeriod } from "@/components/revenue-rate-dashboard";
 
 const nav = [
   { href: "/finance", label: "Dashboard", icon: "🏠" },
@@ -17,7 +18,12 @@ const nav = [
 export default async function FinanceDashboard() {
   const user = await requireRole(["finance", "admin", "super_admin"]);
   const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
-  const [collected, outstanding, holdCount, pendingCount, recentPayments, paymentSetting] = await Promise.all([
+  const sixMonthStart = new Date();
+  sixMonthStart.setDate(1);
+  sixMonthStart.setHours(0, 0, 0, 0);
+  sixMonthStart.setMonth(sixMonthStart.getMonth() - 5);
+  const monthKey = sql<string>`to_char(${payments.createdAt} AT TIME ZONE 'Africa/Kampala', 'YYYY-MM')`;
+  const [collected, outstanding, holdCount, pendingCount, recentPayments, paymentSetting, monthlyRows] = await Promise.all([
     db.select({ currency: payments.currency, amount: sql<number>`coalesce(sum(${payments.amount}), 0)` }).from(payments).where(eq(payments.status, "verified")).groupBy(payments.currency),
     db.select({ currency: feeSchedules.currency, amount: sql<number>`coalesce(sum(greatest(${feeSchedules.amount} - ${feeSchedules.paid}, 0)), 0)::bigint` }).from(feeSchedules).groupBy(feeSchedules.currency),
     db.select({ total: count() }).from(holds).where(eq(holds.status, "active")),
@@ -28,7 +34,22 @@ export default async function FinanceDashboard() {
       registrationNumber: users.registrationNumber,
     }).from(payments).leftJoin(users, eq(payments.studentId, users.id)).orderBy(desc(payments.createdAt)).limit(5),
     db.select({ value: settings.value }).from(settings).where(eq(settings.key, "payment_details")).limit(1),
+    db.select({ month: monthKey, currency: payments.currency, amount: sql<number>`coalesce(sum(${payments.amount}), 0)` })
+      .from(payments).where(and(eq(payments.status, "verified"), gte(payments.createdAt, sixMonthStart)))
+      .groupBy(monthKey, payments.currency),
   ]);
+  const periods: RevenuePeriod[] = [];
+  const currencies = [...new Set([...collected.map((item) => item.currency), ...monthlyRows.map((item) => item.currency)])];
+  for (const currency of currencies.length ? currencies : ["UGX"]) {
+    for (let offset = 5; offset >= 0; offset--) {
+      const date = new Date();
+      date.setDate(1);
+      date.setMonth(date.getMonth() - offset);
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      const match = monthlyRows.find((item) => item.month === key && item.currency === currency);
+      periods.push({ key: `${key}-${currency}`, label: date.toLocaleDateString("en-UG", { month: "short", year: "2-digit", timeZone: "Africa/Kampala" }), currency, amount: Number(match?.amount ?? 0) });
+    }
+  }
   const paymentDetails = paymentSetting[0]?.value && typeof paymentSetting[0].value === "object" ? paymentSetting[0].value as Record<string, unknown> : {};
   const bankAccounts = Array.isArray(paymentDetails.bankAccounts) ? paymentDetails.bankAccounts.join(", ") : "Not configured";
   return (
@@ -47,6 +68,8 @@ export default async function FinanceDashboard() {
         <GlassCard className="p-5"><div className="text-xs font-semibold opacity-60 uppercase">Active holds</div><div className="text-3xl font-bold text-[var(--warning)] mt-1">{holdCount[0]?.total ?? 0}</div><div className="text-xs opacity-60">students</div></GlassCard>
         <GlassCard className="p-5"><div className="text-xs font-semibold opacity-60 uppercase">Pending verification</div><div className="text-3xl font-bold text-[var(--brand-accent)] mt-1">{pendingCount[0]?.total ?? 0}</div><div className="text-xs opacity-60">payments</div></GlassCard>
       </div>
+
+      <RevenueRateDashboard periods={periods} />
 
       <div className="grid md:grid-cols-2 gap-4 mb-6">
         <GlassCard className="p-5">

@@ -16,19 +16,20 @@ const nav = [
   { href: "/finance/reports", label: "Reports", icon: "📊" },
 ];
 
-export default async function FinanceStudentsPage({ searchParams }: { searchParams: Promise<{ departmentId?: string; q?: string }> }) {
+export default async function FinanceStudentsPage({ searchParams }: { searchParams: Promise<{ departmentId?: string; q?: string; studyMode?: string }> }) {
   await requireRole(["finance", "admin", "super_admin"]);
-  const { departmentId = "", q = "" } = await searchParams;
+  const { departmentId = "", q = "", studyMode = "" } = await searchParams;
   const term = q.trim().slice(0, 80);
   const departmentsList = await db.select({ id: departments.id, name: departments.name }).from(departments)
     .where(and(eq(departments.isLanguage, true), isNull(departments.deletedAt))).orderBy(asc(departments.name));
   const studentRows = await db.select({
     id: users.id, name: users.displayName, firstName: users.firstName, lastName: users.lastName,
     email: users.email, registrationNumber: users.registrationNumber, departmentId: users.departmentId,
-    departmentName: departments.name,
+    departmentName: departments.name, studyMode: users.studyMode,
   }).from(users).leftJoin(departments, eq(users.departmentId, departments.id))
     .where(and(eq(users.role, "student"), or(eq(users.status, "active"), eq(users.status, "registered")), isNull(users.deletedAt),
       departmentId === "unassigned" ? isNull(users.departmentId) : departmentId ? eq(users.departmentId, departmentId) : undefined,
+      studyMode === "online" || studyMode === "physical" ? eq(users.studyMode, studyMode) : studyMode === "unspecified" ? isNull(users.studyMode) : undefined,
       term ? or(ilike(users.displayName, "%" + term + "%"), ilike(users.email, "%" + term + "%"), ilike(users.registrationNumber, "%" + term + "%")) : undefined))
     .orderBy(asc(departments.name), asc(users.displayName), asc(users.registrationNumber)).limit(500);
   const ids = studentRows.map((student) => student.id);
@@ -91,6 +92,7 @@ export default async function FinanceStudentsPage({ searchParams }: { searchPara
       registrationNumber: student.registrationNumber,
       departmentId: student.departmentId,
       departmentName: student.departmentName,
+      studyMode: student.studyMode,
       currentLevelId: assigned?.id ?? null,
       currentLevelCode: assigned?.code ?? null,
       receipts: (receiptsByStudent.get(student.id) ?? []).map((payment) => ({
@@ -106,7 +108,7 @@ export default async function FinanceStudentsPage({ searchParams }: { searchPara
   });
   return <PortalShell title="Students by language" nav={nav}>
     <h1 className="display-font mb-2 text-3xl font-bold">Student fees by language and level</h1>
-    <p className="mb-5 text-sm opacity-70">Set and edit each student’s fees manually by language department and level. Payments update the paid total; this page manages fees due, currency and due date.</p>
+    <p className="mb-5 text-sm opacity-70">All active and registered students appear here, including learners with no balance or no fee schedule. Online and physical learners remain in the same student records and can be filtered by study mode.</p>
     <GlassCard className="mb-5 p-4">
       <form method="get" className="flex flex-wrap gap-2">
         <input name="q" defaultValue={term} placeholder="Search name, email or registration number" className="glass min-w-56 flex-1 px-4 py-2.5" />
@@ -114,8 +116,11 @@ export default async function FinanceStudentsPage({ searchParams }: { searchPara
           <option value="">All language departments</option><option value="unassigned">Department unassigned</option>
           {departmentsList.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
+        <select name="studyMode" defaultValue={studyMode} className="glass min-w-40 px-3 py-2.5" aria-label="Filter by study mode">
+          <option value="">All study modes</option><option value="online">Online</option><option value="physical">Physical</option><option value="unspecified">Not specified</option>
+        </select>
         <button type="submit" className="glass rounded-xl px-4 py-2.5 font-semibold">Filter students</button>
-        {(term || departmentId) && <Link href="/finance/students" className="glass rounded-xl px-4 py-2.5">Clear</Link>}
+        {(term || departmentId || studyMode) && <Link href="/finance/students" className="glass rounded-xl px-4 py-2.5">Clear</Link>}
       </form>
     </GlassCard>
     <FinanceStudentFeesManager students={students} levels={[...levelOptions.values()]} />

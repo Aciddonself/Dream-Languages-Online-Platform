@@ -7,7 +7,7 @@ import { GlassCard } from "@/components/ui/glass";
 type Level = { id: string; code: string; name: string; departmentId: string; departmentName: string };
 type Schedule = { id: string; amount: number; paid: number; currency: string; dueDate: string; status: string; levelId: string | null; levelCode: string | null };
 type Receipt = { paymentId: string; amount: number; currency: string; method: string; paidAt: string };
-type Student = { id: string; name: string; email: string; registrationNumber: string | null; departmentId: string | null; departmentName: string | null; currentLevelId: string | null; currentLevelCode: string | null; schedules: Schedule[]; receipts: Receipt[] };
+type Student = { id: string; name: string; email: string; registrationNumber: string | null; departmentId: string | null; departmentName: string | null; studyMode: string | null; currentLevelId: string | null; currentLevelCode: string | null; schedules: Schedule[]; receipts: Receipt[] };
 
 export function FinanceStudentFeesManager({ students, levels }: { students: Student[]; levels: Level[] }) {
   const [group, setGroup] = useState<"balance" | "clear">("balance");
@@ -31,7 +31,7 @@ export function FinanceStudentFeesManager({ students, levels }: { students: Stud
         <div className="min-w-0"><h2 className="font-bold">{student.name}</h2>
           <p className="text-sm opacity-70">{student.registrationNumber ?? "Registration number pending"} · {student.departmentName ?? "Department unassigned"}</p>
           <p className="text-xs opacity-60">{student.email}</p></div>
-        <span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold">{student.currentLevelCode ? "Assigned level " + student.currentLevelCode : "Level not assigned"}</span>
+        <div className="flex flex-wrap gap-2"><span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold">{student.studyMode === "online" ? "Online student" : student.studyMode === "physical" ? "Physical student" : "Study mode not specified"}</span><span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold">{student.currentLevelCode ? "Assigned level " + student.currentLevelCode : "Level not assigned"}</span></div>
       </div>
       {student.schedules.length ? student.schedules.map((schedule) => <FeeScheduleEditor
         key={schedule.id + ":" + schedule.amount + ":" + schedule.paid + ":" + schedule.currency + ":" + schedule.dueDate + ":" + schedule.levelId}

@@ -30,6 +30,7 @@ type AttendanceState = {
   roster?: {
     studentId: string;
     name: string;
+    studyMode: string | null;
     avatarUrl: string | null;
     status: string | null;
     checkInAt: string | null;
@@ -170,12 +171,13 @@ export function AttendanceSessionPanel({
                 <p className="mt-3 text-sm opacity-70">Teacher check-in {time(current.teacherCheckInAt)} · check-out {time(current.teacherCheckOutAt)}</p>
                 {state?.roster?.length ? (
                   <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[560px] text-sm">
-                      <thead><tr className="text-left opacity-65"><th className="py-2">Student</th><th>Attendance</th><th>In</th><th>Out</th><th>Rate</th><th>Review</th></tr></thead>
+                    <table className="w-full min-w-[660px] text-sm">
+                      <thead><tr className="text-left opacity-65"><th className="py-2">Student</th><th>Study mode</th><th>Attendance</th><th>In</th><th>Out</th><th>Rate</th><th>Review</th></tr></thead>
                       <tbody>
                         {state.roster.map((student) => (
                           <tr key={student.studentId} className="border-t border-white/10">
                             <td className="py-2"><span className="flex items-center gap-2">{student.avatarUrl && <Image src={student.avatarUrl} alt="" width={32} height={32} unoptimized className="h-8 w-8 rounded-full bg-[var(--surface)] object-contain" />} {student.name}</span></td>
+                            <td>{student.studyMode === "online" ? "Online" : student.studyMode === "physical" ? "Physical" : "Not specified"}</td>
                             <td>{student.confirmedAt ? student.status : student.checkInAt ? "Needs confirmation" : student.status ?? "Not checked in"}</td>
                             <td>{time(student.checkInAt)}</td>
                             <td>{time(student.checkOutAt)}</td>
