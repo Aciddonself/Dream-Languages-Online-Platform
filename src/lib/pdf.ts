@@ -221,3 +221,105 @@ export function createTextPdf(title: string, lines: string[], portraitJpeg?: Uin
   chunks.push(Buffer.from(`${xref}\n`, "ascii"));
   return new Uint8Array(Buffer.concat(chunks));
 }
+
+export type PaymentReceiptPdfData = {
+  receiptNumber: string;
+  studentName: string;
+  registrationNumber: string;
+  invoiceNumber: string;
+  amount: string;
+  method: string;
+  reference: string;
+  paidAt: string;
+  issuedAt: string;
+  logoJpeg: Uint8Array;
+  sealJpeg: Uint8Array;
+};
+
+/** Branded, single page payment receipt matching the DLA report document identity. */
+export function createPaymentReceiptPdf(data: PaymentReceiptPdfData) {
+  const logo = getJpegInfo(data.logoJpeg);
+  const seal = getJpegInfo(data.sealJpeg);
+  if (!logo || !seal) throw new Error("The receipt logo or official date stamp is invalid.");
+
+  const commands: string[] = [];
+  const rect = (x: number, y: number, w: number, h: number, color: string) => commands.push(`${color} rg ${x} ${y} ${w} ${h} re f`);
+  const line = (x1: number, y1: number, x2: number, y2: number, color = "0.82 0.85 0.89", width = 1) => commands.push(`${color} RG ${width} w ${x1} ${y1} m ${x2} ${y2} l S`);
+  const text = (value: string, x: number, y: number, size = 10, bold = false, color = "0.12 0.18 0.27") => {
+    commands.push(`BT ${color} rg /${bold ? "F2" : "F1"} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${pdfText(value)}) Tj ET`);
+  };
+
+  rect(0, 675, 595, 167, "0.08 0.20 0.38");
+  rect(0, 671, 595, 4, "0.82 0.63 0.22");
+  commands.push("q 72 0 0 72 42 725 cm /DlaLogo Do Q");
+  text("DREAM LANGUAGES UGANDA", 130, 782, 17, true, "1 1 1");
+  text("LEARN. GROW. BELONG.", 131, 760, 10, true, "0.94 0.82 0.52");
+  text("OFFICIAL PAYMENT RECEIPT", 42, 704, 15, true, "1 1 1");
+  text("Kampala, Uganda", 430, 704, 9, false, "1 1 1");
+
+  text("RECEIPT DETAILS", 42, 635, 10, true, "0.08 0.20 0.38");
+  text(`Receipt number: ${data.receiptNumber}`, 42, 613, 10, true);
+  text(`Issued: ${data.issuedAt}`, 42, 595, 9);
+  text(`Payment received: ${data.paidAt}`, 42, 577, 9);
+
+  rect(38, 430, 519, 119, "0.96 0.97 0.98");
+  text("STUDENT", 55, 525, 8, true, "0.35 0.41 0.49");
+  text(data.studentName, 55, 505, 13, true);
+  text(`Registration number: ${data.registrationNumber}`, 55, 485, 9);
+  text(`Invoice: ${data.invoiceNumber}`, 55, 467, 9);
+
+  rect(38, 352, 519, 54, "0.08 0.20 0.38");
+  text("TOTAL RECEIVED", 55, 385, 9, true, "0.94 0.82 0.52");
+  text(data.amount, 55, 365, 17, true, "1 1 1");
+
+  text("PAYMENT RECORD", 42, 322, 10, true, "0.08 0.20 0.38");
+  line(42, 310, 553, 310, "0.08 0.20 0.38", 1.2);
+  text("ITEM", 48, 290, 8, true);
+  text("METHOD", 190, 290, 8, true);
+  text("REFERENCE", 305, 290, 8, true);
+  text("AMOUNT", 475, 290, 8, true);
+  line(42, 280, 553, 280);
+  text("Tuition fees", 48, 260, 8);
+  text(data.method.slice(0, 17), 190, 260, 8);
+  text(data.reference.slice(0, 22), 305, 260, 8);
+  text(data.amount, 475, 260, 8, true);
+  line(42, 248, 553, 248);
+  text("Payment status: PAID", 48, 230, 8, true, "0.08 0.48 0.29");
+
+  text("This receipt confirms payment recorded by Dream Languages Uganda.", 42, 218, 9);
+  text("Keep this document for your records. Contact the finance office for questions.", 42, 202, 8);
+  commands.push("q 112 0 0 112 430 66 cm /DlaSeal Do Q");
+  text("Authorized finance record", 42, 108, 8, true, "0.08 0.20 0.38");
+  text("System issued with the official DLA date stamp", 42, 93, 8, false, "0.35 0.41 0.49");
+  line(42, 60, 553, 60, "0.82 0.63 0.22", 1.2);
+  text("Dream Languages Uganda | dreamlanguagesug.online", 42, 43, 8, false, "0.35 0.41 0.49");
+
+  const stream = commands.join("\n");
+  const objects: (string | Buffer)[] = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /DlaLogo 7 0 R /DlaSeal 8 0 R >> >> /Contents 6 0 R >>",
+    `<< /Length ${Buffer.byteLength(stream, "ascii")} >>\nstream\n${stream}\nendstream`,
+  ];
+  for (const [image, info] of [[data.logoJpeg, logo], [data.sealJpeg, seal]] as const) {
+    const header = Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${info.width} /Height ${info.height} /ColorSpace /${info.colorSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.byteLength} >>\nstream\n`, "ascii");
+    objects.push(Buffer.concat([header, Buffer.from(image), Buffer.from("\nendstream", "ascii")]));
+  }
+  const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n", "ascii")];
+  const offsets = [0];
+  let offset = chunks[0].length;
+  objects.forEach((body, index) => {
+    offsets.push(offset);
+    const chunk = Buffer.isBuffer(body)
+      ? Buffer.concat([Buffer.from(`${index + 1} 0 obj\n`, "ascii"), body, Buffer.from("\nendobj\n", "ascii")])
+      : Buffer.from(`${index + 1} 0 obj\n${body}\nendobj\n`, "ascii");
+    chunks.push(chunk);
+    offset += chunk.length;
+  });
+  const xrefOffset = offset;
+  const xref = [`xref\n0 ${objects.length + 1}`, "0000000000 65535 f ", ...offsets.slice(1).map((value) => `${String(value).padStart(10, "0")} 00000 n `), `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>`, `startxref\n${xrefOffset}`, "%%EOF"].join("\n");
+  chunks.push(Buffer.from(`${xref}\n`, "ascii"));
+  return new Uint8Array(Buffer.concat(chunks));
+}

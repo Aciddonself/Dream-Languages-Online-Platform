@@ -194,10 +194,13 @@ export async function PATCH(request: Request) {
       await tx.update(feeSchedules).set({ paid, status: paid >= schedule.amount ? "paid" : "partial" }).where(eq(feeSchedules.id, schedule.id));
       remaining -= allocated;
     }
+    const issuedAt = new Date();
+    const receiptNumber = `DLA-RCPT-${issuedAt.getFullYear()}-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+    await tx.insert(receipts).values({ paymentId: payment.id, number: receiptNumber }).onConflictDoNothing();
     await recordFeeIncome(tx, { paymentId: payment.id, actorId: actor.id, amount: payment.amount, currency: payment.currency, method: payment.method, reference: payment.reference });
     await tx.insert(auditLogs).values({ actorId: actor.id, action: "verify_payment", entityType: "payment", entityId: payment.id,
-      before: { status: payment.status }, after: { status: "verified", amount: payment.amount, currency: payment.currency } });
-    return { ok: true as const, status: "verified" };
+      before: { status: payment.status }, after: { status: "verified", amount: payment.amount, currency: payment.currency, receiptNumber } });
+    return { ok: true as const, status: "verified", receiptNumber };
   });
 
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });

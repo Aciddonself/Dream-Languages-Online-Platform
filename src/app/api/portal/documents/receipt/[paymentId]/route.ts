@@ -1,10 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, invoices, payments, receipts, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { createTextPdf } from "@/lib/pdf";
+import { createDlaDigitalStampJpeg, createPaymentReceiptPdf, readDlaLogoJpeg } from "@/lib/pdf";
+
+function kampalaDateTime(date: Date) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZoneName: "short",
+  }).format(date);
+}
+
+function kampalaStampDate(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala", day: "2-digit", month: "long", year: "numeric",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.day} ${values.month} ${values.year}`;
+}
 
 export async function GET(_request: Request, { params }: { params: Promise<{ paymentId: string }> }) {
   const actor = await getCurrentUser();
@@ -18,7 +39,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
     method: payments.method,
     reference: payments.reference,
     status: payments.status,
-    paidAt: payments.createdAt,
+    paidAt: sql<Date>`COALESCE(${payments.verifiedAt}, ${payments.createdAt})`,
     studentName: users.displayName,
     firstName: users.firstName,
     lastName: users.lastName,
@@ -42,7 +63,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
 
   let [receipt] = await db.select().from(receipts).where(eq(receipts.paymentId, payment.id)).limit(1);
   if (!receipt) {
-    const receiptNumber = `DLA-RCPT-${payment.paidAt.getFullYear()}-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+    if (actor.role === "student") {
+      return NextResponse.json({ error: "Your receipt has not been issued yet. Please contact Finance." }, { status: 404 });
+    }
+    const issuedAt = new Date();
+    const receiptNumber = `DLA-RCPT-${issuedAt.getFullYear()}-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
     const [created] = await db.insert(receipts).values({ paymentId: payment.id, number: receiptNumber }).onConflictDoNothing().returning();
     receipt = created ?? (await db.select().from(receipts).where(eq(receipts.paymentId, payment.id)).limit(1))[0];
     if (!receipt) return NextResponse.json({ error: "Receipt could not be issued" }, { status: 500 });
@@ -58,19 +83,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
   }
 
   const name = payment.studentName ?? ([payment.firstName, payment.lastName].filter(Boolean).join(" ") || "Student");
-  const pdf = createTextPdf("Dream Languages Uganda Payment Receipt", [
-    "Official school payment receipt",
-    "",
-    `Receipt number: ${receipt.number}`,
-    `Student: ${name}`,
-    `Registration number: ${payment.registrationNumber ?? "Not assigned"}`,
-    `Invoice: ${payment.invoiceNumber ?? "Not linked"}`,
-    `Amount paid: ${payment.currency} ${payment.amount.toLocaleString()}`,
-    `Payment method: ${payment.method}`,
-    `Payment reference: ${payment.reference ?? "Not provided"}`,
-    `Payment verified: ${payment.paidAt.toISOString().slice(0, 10)}`,
-    `Receipt issued: ${receipt.issuedAt.toISOString().slice(0, 10)}`,
-  ]);
+  const logoJpeg = await readDlaLogoJpeg();
+  const sealJpeg = await createDlaDigitalStampJpeg(kampalaStampDate(receipt.issuedAt), logoJpeg);
+  const pdf = createPaymentReceiptPdf({
+    receiptNumber: receipt.number,
+    studentName: name,
+    registrationNumber: payment.registrationNumber ?? "Not assigned",
+    invoiceNumber: payment.invoiceNumber ?? "Not linked",
+    amount: `${payment.currency} ${payment.amount.toLocaleString("en-UG")}`,
+    method: payment.method.replaceAll("_", " ").toUpperCase(),
+    reference: payment.reference ?? "Not provided",
+    paidAt: kampalaDateTime(payment.paidAt),
+    issuedAt: kampalaDateTime(receipt.issuedAt),
+    logoJpeg,
+    sealJpeg,
+  });
   return new Response(pdf, {
     headers: {
       "Content-Type": "application/pdf",
