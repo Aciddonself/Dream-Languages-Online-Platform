@@ -57,7 +57,7 @@ const admin = build("/admin", {
   Finance: [
     ["weekly-cashbook", "Weekly cashbook", "🧾"],
     ["student-fees", "Student fees by language", "🧮"],
-    ["fee-structures", "Fee structures", "🏷️"],
+    ["/finance/students", "Assign student fees", "🏷️"],
     ["/finance/payments", "Record a payment", "💳"],
     ["holds", "Holds", "⏸️"],
     ["receipts", "Receipts", "🧾"],
@@ -174,7 +174,7 @@ const finance = build("/finance", {
     ["notifications", "Notifications", "🔔"],
   ],
   Finance: [
-    ["fee-structures", "Fee structures", "🏷️"],
+    ["/finance/students", "Assign student fees", "🏷️"],
     ["students", "Student fees by language", "🧮"],
     ["verification", "Payment verification queue", "🔍"],
     ["payments", "Record payment", "💳"],
