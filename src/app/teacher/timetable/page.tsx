@@ -5,6 +5,7 @@ import { classes, timetableSessions } from "@/db/schema";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
 import { formatSchoolDateTime, formatSchoolTime } from "@/lib/school-time";
+import Link from "next/link";
 
 const nav = [
   { href: "/teacher", label: "Dashboard", icon: "🏠" },
@@ -31,7 +32,10 @@ export default async function TeacherTimetablePage() {
   return (
     <PortalShell title="Teacher Timetable" nav={nav}>
       <h1 className="display-font mb-2 text-3xl font-bold">My teaching timetable</h1>
-      <p className="mb-5 text-sm opacity-70">Upcoming sessions scheduled by the Head of Academics or your class team.</p>
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm opacity-70">Upcoming sessions scheduled for your assigned classes.</p>
+        <Link href="/teacher#schedule-class" className="btn-glass btn-glass-primary inline-flex w-full justify-center px-4 py-2 sm:w-auto">Schedule a class</Link>
+      </div>
       <div className="grid gap-3">
         {sessions.length ? sessions.map((session) => (
           <GlassCard key={session.id} className="flex flex-wrap items-center justify-between gap-4 p-5">

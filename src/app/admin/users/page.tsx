@@ -16,7 +16,7 @@ import { AdminUserEdit } from "@/components/admin-user-edit";
 import { AdminUserArchiveButton, AdminUserPermanentDelete } from "@/components/admin-user-delete-actions";
 import { and, asc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
-import { classes, departments, enrolments, levels, users } from "@/db/schema";
+import { classes, departments, enrolments, users } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +46,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
   const assignedTeacherIds: string[] = Array.from(new Set(activeClasses.flatMap((schoolClass) => schoolClass.teacherId ? [schoolClass.teacherId] : [])));
   const activeTeacherRows = assignedTeacherIds.length
     ? await db.select({ id: users.id }).from(users).where(and(
-      inArray(users.id, assignedTeacherIds), eq(users.role, "teacher"), ne(users.status, "archived"), isNull(users.deletedAt),
+      inArray(users.id, assignedTeacherIds), eq(users.role, "teacher"), inArray(users.status, ["active", "registered"]), isNull(users.deletedAt),
     ))
     : [];
   const activeTeacherIds = new Set(activeTeacherRows.map((teacher) => teacher.id));
@@ -54,23 +54,12 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
     ...schoolClass,
     teacherId: schoolClass.teacherId && activeTeacherIds.has(schoolClass.teacherId) ? schoolClass.teacherId : null,
   }));
-  const levelRows = await db.select({ id: levels.id, code: levels.code }).from(levels);
-  const levelCodeById = new Map(levelRows.map((level) => [level.id, level.code]));
-  const levelCodes = ["A1", "A2", "B1", "B2", "C1", "C2"];
-  const teacherLevelAssignments = new Map<string, Set<string>>();
+  const assignedClassIdsByTeacher = new Map<string, string[]>();
   for (const schoolClass of classOptions) {
     if (!schoolClass.teacherId) continue;
-    const fromName = schoolClass.name.match(/(?:^|[^A-Z0-9])(A1|A2|B1|B2|C1|C2)(?=$|[^A-Z0-9])/i)?.[1]?.toUpperCase();
-    const code = (schoolClass.levelId ? levelCodeById.get(schoolClass.levelId) : null) ?? fromName;
-    if (!code || !levelCodes.includes(code)) continue;
-    const assignmentKey = `${schoolClass.teacherId}:${schoolClass.departmentId ?? ""}`;
-    const assignments = teacherLevelAssignments.get(assignmentKey) ?? new Set<string>();
-    assignments.add(code);
-    teacherLevelAssignments.set(assignmentKey, assignments);
-  }
-  const assignedLevelCodesByTeacher = new Map<string, string[]>();
-  for (const [assignmentKey, assignedLevels] of teacherLevelAssignments) {
-    assignedLevelCodesByTeacher.set(assignmentKey, levelCodes.filter((code) => assignedLevels.has(code)));
+    const assigned = assignedClassIdsByTeacher.get(schoolClass.teacherId) ?? [];
+    assigned.push(schoolClass.id);
+    assignedClassIdsByTeacher.set(schoolClass.teacherId, assigned);
   }
   const filters = [
     includeArchived ? undefined : isNull(users.deletedAt),
@@ -202,7 +191,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                 <td className="p-3">{u.departmentName ?? <span className="opacity-50">Not assigned</span>}</td>
                 <td className="p-3">{u.role === "student" || u.role === "applicant" ? u.studyMode === "online" ? "Online" : u.studyMode === "physical" ? "Physical" : <span className="opacity-50">Not specified</span> : <span className="opacity-50">Not applicable</span>}</td>
                 <td className="p-3">{(u.role === "teacher" || u.role === "student") && u.status !== "archived"
-                  ? <AdminUserClassAssignment userId={u.id} role={u.role} departmentId={u.departmentId} assignedClassId={u.role === "student" ? classByStudent.get(u.id) ?? "" : ""} assignedLevelCodes={u.role === "teacher" ? assignedLevelCodesByTeacher.get(`${u.id}:${u.departmentId ?? ""}`) ?? [] : []} departments={languageDepartments} classes={classOptions} />
+                  ? <AdminUserClassAssignment userId={u.id} role={u.role} departmentId={u.departmentId} assignedClassId={u.role === "student" ? classByStudent.get(u.id) ?? "" : ""} assignedClassIds={u.role === "teacher" ? assignedClassIdsByTeacher.get(u.id) ?? [] : []} departments={languageDepartments} classes={classOptions} />
                   : <span className="opacity-50">Not applicable</span>}</td>
                 <td className="p-3 opacity-70">{u.email}</td>
                         <td className="p-3">

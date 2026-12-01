@@ -35,15 +35,23 @@ export default async function TeacherDashboard() {
   ]);
   return (
     <PortalShell title="Teacher Portal" nav={nav}>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="display-font text-3xl font-bold">Teacher Dashboard</h1>
           <p className="text-sm opacity-60">Welcome, {greetingName}. Your classes and tasks are ready.</p>
         </div>
-        <a className="btn-glass btn-glass-primary inline-flex items-center px-4 py-2" href="https://meet.google.com/new">Start live class</a>
+        <a className="btn-glass btn-glass-primary inline-flex w-full items-center justify-center px-4 py-2 sm:w-auto" href="#schedule-class">Schedule a class</a>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <GlassCard id="schedule-class" className="mb-6 scroll-mt-4 p-4 sm:p-6" strong>
+        <h2 className="mb-2 font-semibold">Schedule a class or meeting</h2>
+        <p className="mb-4 text-sm opacity-70">Choose one of your assigned classes. Only students enrolled in that class receive its scheduled and live class notifications.</p>
+        <div className="min-w-0">
+          <AdminSessionCreate classes={teacherClasses.map(({ id, name }) => ({ id, name }))} classRequired={user.role === "teacher"} />
+        </div>
+      </GlassCard>
+
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
         <GlassCard className="p-5"><div className="text-xs font-semibold opacity-60 uppercase">My Classes</div><div className="text-3xl font-bold text-[var(--brand-primary)] mt-1">{teacherClasses.length}</div></GlassCard>
         <GlassCard className="p-5"><div className="text-xs font-semibold opacity-60 uppercase">Students</div><div className="text-3xl font-bold text-[var(--brand-accent)] mt-1">{studentCount[0]?.total ?? 0}</div></GlassCard>
         <GlassCard className="p-5"><div className="text-xs font-semibold opacity-60 uppercase">Exams to Review</div><div className="text-3xl font-bold text-[var(--warning)] mt-1">{pendingExams[0]?.total ?? 0}</div></GlassCard>
@@ -86,11 +94,6 @@ export default async function TeacherDashboard() {
           <Link href="/teacher/exams" className="btn-glass inline-flex items-center px-4 py-2">Mark Submissions</Link>
           <Link href="/teacher/exams" className="btn-glass inline-flex items-center px-4 py-2">Publish Results</Link>
         </div>
-      </GlassCard>
-      <GlassCard className="mt-6 p-6" strong>
-        <h2 className="mb-2 font-semibold">Schedule a class or meeting</h2>
-        <p className="mb-4 text-sm opacity-70">Schedule a session for one of your assigned classes and add its Google Meet URL for enrolled students.</p>
-        <AdminSessionCreate classes={teacherClasses.map(({ id, name }) => ({ id, name }))} classRequired={user.role === "teacher"} />
       </GlassCard>
     </PortalShell>
   );

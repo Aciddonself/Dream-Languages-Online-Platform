@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLogs, classes, departments, enrolments, feeSchedules, levels, users } from "@/db/schema";
+import { auditLogs, classes, departments, enrolments, feeSchedules, levels, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser, syncAuthBan } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { validateNewPassword } from "@/lib/password-policy";
@@ -64,13 +64,15 @@ async function assignTeacherLevels(tx: any, teacherId: string, departmentId: str
     const availableClasses = matchingClasses.filter((schoolClass) => schoolClass.teacherId === teacherId || !schoolClass.teacherId);
     if (availableClasses.length) {
       targetClasses.push(...availableClasses.map(({ id, name, teacherId }) => ({ id, name, teacherId })));
-    } else {
+    } else if (!matchingClasses.length) {
       const [createdClass] = await tx.insert(classes).values({
         name: `${department.name} ${code}`,
         departmentId: department.id,
         levelId: level.id,
       }).returning({ id: classes.id, name: classes.name, teacherId: classes.teacherId });
       if (createdClass) targetClasses.push(createdClass);
+    } else {
+      throw Object.assign(new Error(`Every ${department.name} ${code} class is already assigned. Create another class section before assigning a second teacher.`), { code: "TEACHING_LEVEL_TAKEN" });
     }
   }
 
@@ -97,6 +99,7 @@ const createUserSchema = z.object({
   role: z.enum(["admin", "head_academics", "teacher", "finance", "student", "applicant"]),
   departmentId: z.string().uuid().optional().or(z.literal("")),
   classId: z.string().uuid().optional().or(z.literal("")),
+  teacherClassIds: z.array(z.string().uuid()).optional(),
   teachingLevels: z.array(z.enum(TEACHING_SELECTION_CODES)).optional(),
 }).strict();
 
@@ -152,6 +155,7 @@ async function createUserRequest(req: Request) {
   }
   const body = {
     ...Object.fromEntries(["email", "password", "firstName", "lastName", "role", "departmentId", "classId"].map((key) => [key, form.get(key)])),
+    teacherClassIds: form.getAll("teacherClassId"),
     teachingLevels: form.getAll("teachingLevel"),
   };
   const parsed = createUserSchema.safeParse(body);
@@ -159,13 +163,19 @@ async function createUserRequest(req: Request) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { email, password, firstName, lastName, role, departmentId, classId, teachingLevels = [] } = parsed.data;
+  const { email, password, firstName, lastName, role, departmentId, classId, teacherClassIds = [], teachingLevels = [] } = parsed.data;
   let selectedClass: { id: string; teacherId: string | null; departmentId: string | null } | undefined;
   if (role === "student") {
     if (!classId) return NextResponse.json({ error: "Choose the class this student will join." }, { status: 400 });
     [selectedClass] = await db.select({ id: classes.id, teacherId: classes.teacherId, departmentId: classes.departmentId })
       .from(classes).where(and(eq(classes.id, classId), isNull(classes.deletedAt))).limit(1);
     if (!selectedClass) return NextResponse.json({ error: "Choose an active class in the selected language department." }, { status: 400 });
+    if (!selectedClass.teacherId) return NextResponse.json({ error: "Assign an active teacher to this class before enrolling students." }, { status: 409 });
+    const [classTeacher] = await db.select({ id: users.id, role: users.role, status: users.status, deletedAt: users.deletedAt })
+      .from(users).where(eq(users.id, selectedClass.teacherId)).limit(1);
+    if (!classTeacher || classTeacher.role !== "teacher" || !["active", "registered"].includes(classTeacher.status) || classTeacher.deletedAt) {
+      return NextResponse.json({ error: "Assign an active teacher to this class before enrolling students." }, { status: 409 });
+    }
     if (!departmentId || selectedClass.departmentId !== departmentId) {
       return NextResponse.json({ error: "Choose a class that belongs to the selected language department." }, { status: 400 });
     }
@@ -173,10 +183,13 @@ async function createUserRequest(req: Request) {
     return NextResponse.json({ error: "Only a student account is assigned to an enrolled class during creation." }, { status: 400 });
   }
   if (role === "teacher" && !teachingLevels.length) {
-    return NextResponse.json({ error: "Choose one or more levels or ranges for this teacher." }, { status: 400 });
+    if (!teacherClassIds.length) return NextResponse.json({ error: "Choose one or more specific classes for this teacher." }, { status: 400 });
   }
-  if (role !== "teacher" && teachingLevels.length) {
+  if (role !== "teacher" && (teachingLevels.length || teacherClassIds.length)) {
     return NextResponse.json({ error: "A teaching level can only be selected for a teacher account." }, { status: 400 });
+  }
+  if (role === "teacher" && teacherClassIds.length && teachingLevels.length) {
+    return NextResponse.json({ error: "Choose specific classes for the teacher." }, { status: 400 });
   }
   if (["student", "applicant", "teacher"].includes(role) && !departmentId) {
     return NextResponse.json({ error: "Choose the user's language department before creating the account." }, { status: 400 });
@@ -185,6 +198,15 @@ async function createUserRequest(req: Request) {
     const [department] = await db.select({ id: departments.id }).from(departments)
       .where(and(eq(departments.id, departmentId), eq(departments.isLanguage, true), isNull(departments.deletedAt))).limit(1);
     if (!department) return NextResponse.json({ error: "Choose an active language department." }, { status: 400 });
+  }
+  if (role === "teacher" && teacherClassIds.length) {
+    const ids = [...new Set(teacherClassIds)];
+    const selectedTeacherClasses = await db.select({ id: classes.id, departmentId: classes.departmentId, teacherId: classes.teacherId })
+      .from(classes).where(and(inArray(classes.id, ids), isNull(classes.deletedAt)));
+    if (ids.length !== teacherClassIds.length || selectedTeacherClasses.length !== ids.length
+      || selectedTeacherClasses.some((item) => item.departmentId !== departmentId || item.teacherId)) {
+      return NextResponse.json({ error: "Choose only unassigned classes from the selected language department." }, { status: 409 });
+    }
   }
   if (role === "admin") {
     if (actor.role !== "super_admin") return NextResponse.json({ error: "Only the super admin can create the administrator account" }, { status: 403 });
@@ -232,7 +254,16 @@ async function createUserRequest(req: Request) {
         })
         .onConflictDoNothing()
         .returning({ id: users.id, email: users.email, role: users.role, registrationNumber: users.registrationNumber });
-      if (createdUser && role === "teacher" && teachingLevels.length) {
+      if (createdUser && role === "teacher" && teacherClassIds.length) {
+        const ids = [...new Set(teacherClassIds)];
+        const selectedTeacherClasses = await tx.select({ id: classes.id, departmentId: classes.departmentId, teacherId: classes.teacherId })
+          .from(classes).where(and(inArray(classes.id, ids), isNull(classes.deletedAt))).for("update");
+        if (selectedTeacherClasses.length !== ids.length || selectedTeacherClasses.some((item: { departmentId: string | null; teacherId: string | null }) => item.departmentId !== departmentId || item.teacherId)) {
+          throw Object.assign(new Error("One selected class was assigned to another teacher. Refresh the class list and try again."), { code: "TEACHER_CLASS_UNAVAILABLE" });
+        }
+        await tx.update(classes).set({ teacherId: createdUser.id }).where(inArray(classes.id, ids));
+        await tx.update(users).set({ departmentId, updatedAt: new Date() }).where(eq(users.id, createdUser.id));
+      } else if (createdUser && role === "teacher" && teachingLevels.length) {
         await assignTeacherLevels(tx, createdUser.id, departmentId!, teachingLevels);
       }
       if (createdUser && role === "student" && selectedClass) {
@@ -252,6 +283,9 @@ async function createUserRequest(req: Request) {
     }
     if (error && typeof error === "object" && "code" in error && error.code === "TEACHING_LEVEL_TAKEN") {
       return NextResponse.json({ error: error instanceof Error ? error.message : "One selected level already has an active teacher." }, { status: 409 });
+    }
+    if (error && typeof error === "object" && "code" in error && error.code === "TEACHER_CLASS_UNAVAILABLE") {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "One selected class is no longer available." }, { status: 409 });
     }
     throw error;
   }
@@ -293,6 +327,7 @@ async function updateUserRequest(req: Request) {
     z.object({ userId: z.string().uuid(), action: z.literal("admit_applicant") }),
     z.object({ userId: z.string().uuid(), action: z.literal("set_department"), departmentId: z.string().uuid() }),
     z.object({ userId: z.string().uuid(), action: z.literal("set_class"), classId: z.string().uuid() }),
+    z.object({ userId: z.string().uuid(), action: z.literal("set_teacher_classes"), departmentId: z.string().uuid(), classIds: z.array(z.string().uuid()).max(100) }),
     z.object({
       userId: z.string().uuid(), action: z.literal("set_teacher_level"), departmentId: z.string().uuid(),
       teachingLevels: z.array(z.enum(TEACHING_SELECTION_CODES)).optional(),
@@ -350,6 +385,58 @@ async function updateUserRequest(req: Request) {
     }
   }
 
+  if (action.action === "set_teacher_classes") {
+    const [account] = await db.select().from(users).where(eq(users.id, action.userId)).limit(1);
+    if (!account || account.deletedAt || account.status === "archived") return NextResponse.json({ error: "Active teacher account not found." }, { status: 404 });
+    if (account.role !== "teacher") return NextResponse.json({ error: "Specific class assignments are only available for teacher accounts." }, { status: 400 });
+    const [department] = await db.select({ id: departments.id, name: departments.name }).from(departments)
+      .where(and(eq(departments.id, action.departmentId), eq(departments.isLanguage, true), isNull(departments.deletedAt))).limit(1);
+    if (!department) return NextResponse.json({ error: "Choose an active language department." }, { status: 400 });
+    const classIds = [...new Set(action.classIds)];
+    const result = await db.transaction(async (tx: any) => {
+      const selectedClasses = await tx.select({ id: classes.id, name: classes.name, departmentId: classes.departmentId, teacherId: classes.teacherId })
+        .from(classes).where(and(inArray(classes.id, classIds), isNull(classes.deletedAt))).for("update");
+      if (selectedClasses.length !== classIds.length || selectedClasses.some((item: { departmentId: string | null }) => item.departmentId !== department.id)) {
+        return { error: "Choose active classes from the selected language department." };
+      }
+      if (selectedClasses.some((item: { teacherId: string | null }) => item.teacherId && item.teacherId !== account.id)) {
+        return { error: "One or more selected classes already belong to another teacher. Choose only unassigned classes." };
+      }
+      const previousClasses = await tx.select({ id: classes.id, name: classes.name }).from(classes)
+        .where(and(eq(classes.teacherId, account.id), eq(classes.departmentId, department.id), isNull(classes.deletedAt)));
+      await tx.update(classes).set({ teacherId: null }).where(and(eq(classes.teacherId, account.id), eq(classes.departmentId, department.id), isNull(classes.deletedAt)));
+      const previousIds = previousClasses.map((item: { id: string }) => item.id);
+      if (previousIds.length) {
+        await tx.update(timetableSessions).set({ teacherId: null }).where(and(
+          inArray(timetableSessions.classId, previousIds),
+          isNull(timetableSessions.liveStartedAt),
+          gt(timetableSessions.startsAt, new Date()),
+        ));
+      }
+      if (classIds.length) await tx.update(classes).set({ teacherId: account.id }).where(inArray(classes.id, classIds));
+      if (classIds.length) {
+        await tx.update(timetableSessions).set({ teacherId: account.id }).where(and(
+          inArray(timetableSessions.classId, classIds),
+          isNull(timetableSessions.liveStartedAt),
+          gt(timetableSessions.startsAt, new Date()),
+        ));
+      }
+      await tx.update(users).set({ departmentId: department.id, updatedAt: new Date() }).where(eq(users.id, account.id));
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        action: "assign_teacher_classes",
+        entityType: "user",
+        entityId: account.id,
+        before: { classes: previousClasses },
+        after: { departmentId: department.id, departmentName: department.name, classes: selectedClasses.map((item: { id: string; name: string }) => ({ id: item.id, name: item.name })) },
+        ip: clientIp(req),
+      });
+      return { classCount: classIds.length };
+    });
+    if ("error" in result) return NextResponse.json({ error: result.error }, { status: 409 });
+    return NextResponse.json({ ok: true, ...result });
+  }
+
   if (action.action === "set_class") {
     const [account] = await db.select().from(users).where(eq(users.id, action.userId)).limit(1);
     if (!account || account.deletedAt || account.status === "archived") return NextResponse.json({ error: "Active account not found." }, { status: 404 });
@@ -357,9 +444,15 @@ async function updateUserRequest(req: Request) {
     if (actor.role === "admin" && ["admin", "super_admin"].includes(account.role)) return NextResponse.json({ error: "Administrator accounts cannot be edited here." }, { status: 403 });
 
     const assigned = await db.transaction(async (tx: any) => {
-      const [schoolClass] = await tx.select({ id: classes.id, name: classes.name, departmentId: classes.departmentId })
+      const [schoolClass] = await tx.select({ id: classes.id, name: classes.name, departmentId: classes.departmentId, teacherId: classes.teacherId })
         .from(classes).where(and(eq(classes.id, action.classId), isNull(classes.deletedAt))).for("update").limit(1);
       if (!schoolClass) return { error: "Choose an active class." };
+      if (!schoolClass.teacherId) return { error: "Assign an active teacher to this class before enrolling a student." };
+      const [teacher] = await tx.select({ id: users.id, role: users.role, status: users.status, deletedAt: users.deletedAt })
+        .from(users).where(eq(users.id, schoolClass.teacherId)).limit(1);
+      if (!teacher || teacher.role !== "teacher" || !["active", "registered"].includes(teacher.status) || teacher.deletedAt) {
+        return { error: "Assign an active teacher to this class before enrolling a student." };
+      }
 
       const previous = await tx.select({ id: enrolments.classId, name: classes.name }).from(enrolments)
         .innerJoin(classes, eq(enrolments.classId, classes.id))
@@ -367,6 +460,8 @@ async function updateUserRequest(req: Request) {
 
       const [existingEnrollment] = await tx.select({ id: enrolments.id })
         .from(enrolments).where(and(eq(enrolments.studentId, account.id), eq(enrolments.classId, schoolClass.id))).limit(1);
+      await tx.update(enrolments).set({ status: "moved" })
+        .where(and(eq(enrolments.studentId, account.id), eq(enrolments.status, "active")));
       if (existingEnrollment) {
         await tx.update(enrolments).set({ status: "active" }).where(eq(enrolments.id, existingEnrollment.id));
       } else {

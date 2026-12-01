@@ -9,13 +9,6 @@ import { prepareProfilePhoto } from "@/lib/prepare-profile-photo";
 
 type DepartmentOption = { id: string; name: string };
 type ClassOption = { id: string; name: string; departmentId: string | null; departmentName: string | null; teacherId: string | null };
-const teachingLevelOptions = [
-  { value: "A1", label: "A1 only" }, { value: "A2", label: "A2 only" },
-  { value: "B1", label: "B1 only" }, { value: "B2", label: "B2 only" },
-  { value: "C1", label: "C1 only" }, { value: "C2", label: "C2 only" },
-  { value: "A1-A2", label: "A1–A2 range" }, { value: "B1-B2", label: "B1–B2 range" },
-  { value: "C1-C2", label: "C1–C2 range" }, { value: "GENERAL", label: "General · all levels" },
-];
 
 export function AdminUserCreate({ canCreateAdmin = false, departments = [], classes = [] }: { canCreateAdmin?: boolean; departments?: DepartmentOption[]; classes?: ClassOption[] }) {
   const router = useRouter();
@@ -28,7 +21,7 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
     role: "student",
     departmentId: "",
     classId: "",
-    teachingLevels: [] as string[],
+    teacherClassIds: [] as string[],
   });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -38,8 +31,8 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
     event.preventDefault();
     setError("");
     setSuccess("");
-    if (form.role === "teacher" && !form.teachingLevels.length) {
-      const text = "Choose at least one teaching level or range.";
+    if (form.role === "teacher" && !form.teacherClassIds.length) {
+      const text = "Choose at least one specific class for this teacher.";
       setError(text);
       toast.error(text);
       return;
@@ -47,9 +40,9 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
     setLoading(true);
     try {
       const payload = new FormData();
-      const { teachingLevels, ...formFields } = form;
+      const { teacherClassIds, ...formFields } = form;
       for (const [key, value] of Object.entries(formFields)) payload.set(key, value);
-      for (const level of teachingLevels) payload.append("teachingLevel", level);
+      for (const classId of teacherClassIds) payload.append("teacherClassId", classId);
       const photo = photoInput.current?.files?.[0];
       if (photo) payload.set("profilePhoto", await prepareProfilePhoto(photo));
       const response = await fetch("/api/admin/users", {
@@ -72,7 +65,7 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
         : `${roleLabel} ${name} created successfully.`;
       setSuccess(message);
       toast.success(message);
-      setForm({ email: "", password: "", firstName: "", lastName: "", role: "student", departmentId: "", classId: "", teachingLevels: [] });
+      setForm({ email: "", password: "", firstName: "", lastName: "", role: "student", departmentId: "", classId: "", teacherClassIds: [] });
       if (photoInput.current) photoInput.current.value = "";
       router.refresh();
     } catch (createError) {
@@ -85,14 +78,16 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
   }
 
   const needsLanguage = ["student", "applicant", "teacher"].includes(form.role);
-  const availableClasses = classes.filter((schoolClass) => schoolClass.departmentId === form.departmentId);
+  const availableClasses = classes.filter((schoolClass) => schoolClass.departmentId === form.departmentId && Boolean(schoolClass.teacherId));
+  const availableTeacherClasses = classes.filter((schoolClass) => schoolClass.departmentId === form.departmentId && !schoolClass.teacherId);
 
-  function toggleTeachingLevel(value: string) {
-    setForm((current) => {
-      if (value === "GENERAL") return { ...current, teachingLevels: current.teachingLevels.includes("GENERAL") ? [] : ["GENERAL"] };
-      const withoutGeneral = current.teachingLevels.filter((level) => level !== "GENERAL");
-      return { ...current, teachingLevels: withoutGeneral.includes(value) ? withoutGeneral.filter((level) => level !== value) : [...withoutGeneral, value] };
-    });
+  function toggleTeacherClass(classId: string) {
+    setForm((current) => ({
+      ...current,
+      teacherClassIds: current.teacherClassIds.includes(classId)
+        ? current.teacherClassIds.filter((id) => id !== classId)
+        : [...current.teacherClassIds, classId],
+    }));
   }
 
   return (
@@ -116,7 +111,7 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
         </label>
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
           <span>Account role</span>
-          <select className="glass min-w-0 w-full px-3 py-2.5" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value, departmentId: "", classId: "", teachingLevels: [] })}>
+          <select className="glass min-w-0 w-full px-3 py-2.5" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value, departmentId: "", classId: "", teacherClassIds: [] })}>
             <option value="student">Student</option>
             <option value="applicant">Applicant</option>
             <option value="teacher">Teacher</option>
@@ -136,7 +131,7 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
           <select
             className="glass min-w-0 w-full px-3 py-2.5"
             value={form.departmentId}
-            onChange={(event) => setForm({ ...form, departmentId: event.target.value, classId: "", teachingLevels: [] })}
+            onChange={(event) => setForm({ ...form, departmentId: event.target.value, classId: "", teacherClassIds: [] })}
             required={needsLanguage}
           >
             <option value="">Choose a language department</option>
@@ -144,20 +139,20 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
           </select>
         </label>
         {form.role === "teacher" && (
-          <fieldset className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 rounded-xl border border-[var(--border)] p-3 text-sm sm:col-span-2">
-            <legend className="px-1 font-semibold">Teaching levels and ranges <span className="font-normal">(choose one or more)</span></legend>
-            {teachingLevelOptions.map((option) => <label key={option.value} className="flex items-center gap-2 font-medium">
-              <input type="checkbox" checked={form.teachingLevels.includes(option.value)} onChange={() => toggleTeachingLevel(option.value)} disabled={!form.departmentId} />
-              <span>{option.label}</span>
-            </label>)}
-            <span className="text-xs font-normal opacity-70 sm:col-span-2">Select any combination of levels or ranges. General covers every level in the selected language department.</span>
+          <fieldset className="grid max-h-48 min-w-0 gap-1 overflow-y-auto rounded-xl border border-[var(--border)] p-3 text-sm sm:col-span-2" disabled={!form.departmentId}>
+            <legend className="px-1 font-semibold">Specific classes assigned to this teacher</legend>
+            {availableTeacherClasses.length ? availableTeacherClasses.map((schoolClass) => <label key={schoolClass.id} className="flex items-center gap-2 py-1 font-medium">
+              <input type="checkbox" checked={form.teacherClassIds.includes(schoolClass.id)} onChange={() => toggleTeacherClass(schoolClass.id)} />
+              <span>{schoolClass.name}{schoolClass.departmentName ? ` · ${schoolClass.departmentName}` : ""}</span>
+            </label>) : <span className="text-xs font-normal opacity-70">No unassigned classes are available in this department. Create a class or free one from its current teacher first.</span>}
+            <span className="text-xs font-normal opacity-70 sm:col-span-2">Each class is assigned to one teacher to prevent scheduling collisions.</span>
           </fieldset>
         )}
         {form.role === "student" && (
           <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
             <span>Enrolled class <span className="font-normal">(required)</span></span>
             <select className="glass min-w-0 w-full px-3 py-2.5" value={form.classId} onChange={(event) => setForm({ ...form, classId: event.target.value })} required disabled={!form.departmentId}>
-              <option value="">{form.departmentId ? "Choose a class" : "Choose a language first"}</option>
+              <option value="">{!form.departmentId ? "Choose a language first" : availableClasses.length ? "Choose a teacher assigned class" : "No teacher assigned classes available"}</option>
               {availableClasses.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}{schoolClass.departmentName ? ` · ${schoolClass.departmentName}` : ""}</option>)}
             </select>
           </label>

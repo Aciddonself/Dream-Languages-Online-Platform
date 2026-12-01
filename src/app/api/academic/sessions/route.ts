@@ -68,14 +68,24 @@ export async function POST(request: Request) {
   }
 
   let sessionTeacherId: string | null = null;
-  if (user.role === "teacher") {
-    if (!schoolClass) {
-      return NextResponse.json({ error: "Select one of your assigned classes before scheduling. If your class list is empty, ask an administrator to assign your account to a class in Admin → Users." }, { status: 400 });
+  if (schoolClass) {
+    if (!schoolClass.teacherId) {
+      return NextResponse.json({ error: "Assign an active teacher to this class before scheduling it." }, { status: 409 });
     }
-    if (schoolClass.teacherId !== user.id) {
-      return NextResponse.json({ error: "You can only schedule your own assigned classes" }, { status: 403 });
+    if (user.role === "teacher" && schoolClass.teacherId !== user.id) {
+      return NextResponse.json({ error: "You can only schedule your own assigned classes." }, { status: 403 });
     }
-    sessionTeacherId = user.id;
+    if (teacherId && teacherId !== schoolClass.teacherId) {
+      return NextResponse.json({ error: "The selected teacher does not own this class. Select the class’s assigned teacher." }, { status: 409 });
+    }
+    const [classTeacher] = await db.select({ id: users.id, role: users.role, status: users.status, deletedAt: users.deletedAt })
+      .from(users).where(eq(users.id, schoolClass.teacherId)).limit(1);
+    if (!classTeacher || classTeacher.role !== "teacher" || !["active", "registered"].includes(classTeacher.status) || classTeacher.deletedAt) {
+      return NextResponse.json({ error: "This class does not have an active assigned teacher." }, { status: 409 });
+    }
+    sessionTeacherId = classTeacher.id;
+  } else if (user.role === "teacher") {
+    return NextResponse.json({ error: "Select one of your assigned classes before scheduling. If your class list is empty, ask an administrator to assign your account to a class in Admin → Users." }, { status: 400 });
   } else if (teacherId) {
     const [assignedTeacher] = await db.select({ id: users.id, role: users.role, status: users.status, deletedAt: users.deletedAt })
       .from(users).where(eq(users.id, teacherId)).limit(1);
@@ -84,13 +94,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose an active teacher or Head of Academics" }, { status: 400 });
     }
     sessionTeacherId = assignedTeacher.id;
-  } else if (schoolClass?.teacherId) {
-    const [assignedTeacher] = await db.select({ id: users.id, role: users.role, status: users.status, deletedAt: users.deletedAt })
-      .from(users).where(eq(users.id, schoolClass.teacherId)).limit(1);
-    if (assignedTeacher && ["teacher", "head_academics"].includes(assignedTeacher.role)
-      && ["active", "registered"].includes(assignedTeacher.status) && !assignedTeacher.deletedAt) {
-      sessionTeacherId = assignedTeacher.id;
-    }
   }
 
   const assignedTeacherId: string = sessionTeacherId ?? user.id;
