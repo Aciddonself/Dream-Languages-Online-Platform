@@ -108,3 +108,48 @@ export async function POST(request: Request) {
   if ("error" in outcome) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
   return NextResponse.json(outcome, { status: 201 });
 }
+
+export async function DELETE(request: Request) {
+  const actor = await getCurrentUser();
+  if (!actor) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  if (!["finance", "admin", "super_admin"].includes(actor.role)) return NextResponse.json({ error: "Finance or administrator access required" }, { status: 403 });
+  let body: unknown;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Request body must be valid JSON" }, { status: 400 }); }
+  const parsed = z.object({ scheduleId: z.string().uuid() }).safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: "Choose a valid fee schedule." }, { status: 400 });
+
+  try {
+    const result = await db.transaction(async (tx: any) => {
+      const [schedule] = await tx.select().from(feeSchedules)
+        .where(eq(feeSchedules.id, parsed.data.scheduleId)).for("update").limit(1);
+      if (!schedule) return { error: "Fee schedule not found.", status: 404 as const };
+      if (schedule.paid > 0) return {
+        error: "This schedule has recorded payments and cannot be deleted. Edit the fees or contact Finance to review the payment ledger.",
+        status: 409 as const,
+      };
+
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        action: "delete_unpaid_fee_schedule",
+        entityType: "fee_schedule",
+        entityId: schedule.id,
+        before: { studentId: schedule.studentId, feeStructureId: schedule.feeStructureId, amount: schedule.amount, paid: schedule.paid, currency: schedule.currency, dueDate: schedule.dueDate, status: schedule.status },
+        after: { deleted: true },
+      });
+      await tx.delete(feeSchedules).where(eq(feeSchedules.id, schedule.id));
+
+      if (schedule.feeStructureId) {
+        const [otherSchedule] = await tx.select({ id: feeSchedules.id }).from(feeSchedules)
+          .where(eq(feeSchedules.feeStructureId, schedule.feeStructureId)).limit(1);
+        if (!otherSchedule) await tx.delete(feeStructures).where(eq(feeStructures.id, schedule.feeStructureId));
+      }
+      return { ok: true as const };
+    });
+    if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(result);
+  } catch (error) {
+    const reference = crypto.randomUUID();
+    console.error("Fee schedule deletion failed", { reference, error });
+    return NextResponse.json({ error: "Could not delete this fee schedule. Share reference " + reference + " with support.", reference }, { status: 500 });
+  }
+}

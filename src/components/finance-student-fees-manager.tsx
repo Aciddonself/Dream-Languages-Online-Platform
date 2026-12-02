@@ -106,8 +106,32 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save this fee schedule."); }
     finally { setBusy(false); }
   }
+  async function deleteSchedule() {
+    if (!schedule) return;
+    const confirmed = window.confirm(`Delete the ${schedule.currency} ${schedule.amount.toLocaleString()} fee schedule for ${student.name}? This can only be deleted because no payment has been recorded against it.`);
+    if (!confirmed) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/finance/student-fees", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scheduleId: schedule.id }),
+      });
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? "Could not delete this fee schedule.");
+      setNotice("Fee schedule deleted.");
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete this fee schedule.");
+    } finally { setBusy(false); }
+  }
   return <form id={schedule ? `fee-schedule-${schedule.id}` : undefined} onSubmit={save} className="grid gap-3 rounded-xl border border-[var(--border)] bg-white/25 p-3 sm:grid-cols-2 lg:grid-cols-5">
-    {schedule && <p className="font-semibold sm:col-span-2 lg:col-span-5">Edit / rectify this existing fee schedule</p>}
+    {schedule && <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2 lg:col-span-5">
+      <p className="font-semibold">Edit assigned fees for this student</p>
+      <button type="button" onClick={() => void deleteSchedule()} disabled={busy || schedule.paid > 0} title={schedule.paid > 0 ? "Schedules with payments cannot be deleted. Edit the amount to correct it." : "Delete this unpaid fee schedule"} className="btn-glass rounded-lg border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-800 disabled:cursor-not-allowed disabled:opacity-50">
+        {busy ? "Working…" : "Delete wrongly assigned fees"}
+      </button>
+    </div>}
     {schedule && <label className="grid gap-1 text-sm font-semibold sm:col-span-2 lg:col-span-1">Assigned student
       <select className="glass rounded-lg px-3 py-2" value={studentId} onChange={(event) => {
         const nextId = event.target.value;
