@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, invoices, payments, receipts, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { createPaymentReceiptPdf, readDlaLogoJpeg } from "@/lib/pdf";
+import { createDlaDigitalStampJpeg, createPaymentReceiptPdf, readDlaLogoJpeg } from "@/lib/pdf";
 
 function validDate(value: unknown, fallback: Date) {
   const date = value instanceof Date ? value : new Date(typeof value === "string" || typeof value === "number" ? value : Number.NaN);
@@ -25,12 +25,12 @@ function kampalaDateTime(dateValue: unknown, fallback: Date) {
   }).format(date);
 }
 
-function kampalaStampDate(date: Date) {
+function kampalaStampIsoDate(date: Date) {
   const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Kampala", day: "2-digit", month: "long", year: "numeric",
+    timeZone: "Africa/Kampala", day: "2-digit", month: "2-digit", year: "numeric",
   }).formatToParts(date);
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.day} ${values.month} ${values.year}`;
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ paymentId: string }> }) {
@@ -92,6 +92,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
   const issuedAt = validDate(receipt.issuedAt, new Date());
   const paidAt = validDate(payment.paidAt, issuedAt);
   const logoJpeg = await readDlaLogoJpeg();
+  const stampJpeg = await createDlaDigitalStampJpeg(kampalaStampIsoDate(issuedAt), logoJpeg);
   const pdf = createPaymentReceiptPdf({
     receiptNumber: receipt.number,
     studentName: name,
@@ -102,8 +103,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
     reference: payment.reference ?? "Not provided",
     paidAt: kampalaDateTime(paidAt, issuedAt),
     issuedAt: kampalaDateTime(issuedAt, issuedAt),
-    stampDate: kampalaStampDate(issuedAt),
     logoJpeg,
+    stampJpeg,
   });
   return new Response(pdf, {
     headers: {
