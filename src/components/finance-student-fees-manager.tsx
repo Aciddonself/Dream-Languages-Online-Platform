@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GlassCard } from "@/components/ui/glass";
 
@@ -32,7 +33,7 @@ export function FinanceStudentFeesManager({ students, levels }: { students: Stud
     </div>
     {!visibleStudents.length ? <GlassCard className="p-5 text-sm opacity-70">{group === "balance" ? "No students currently have a balance due." : group === "setup" ? "Every student in this view already has a fee schedule." : "No students with settled fee schedules match this search."}</GlassCard> : <div className="grid gap-4">{visibleStudents.map((student) => {
     const options = levels.filter((level) => level.departmentId === student.departmentId);
-    return <GlassCard key={student.id} className="space-y-4 p-4">
+    return <GlassCard key={student.id} id={`student-${student.id}`} className="scroll-mt-24 space-y-4 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
         <div className="min-w-0"><h2 className="font-bold">{student.name}</h2>
           <p className="text-sm opacity-70">{student.registrationNumber ?? "Registration number pending"} · {student.departmentName ?? "Department unassigned"}</p>
@@ -131,6 +132,12 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
     <div className="flex items-end"><button type="submit" disabled={busy || !availableLevels.length} className="btn-glass btn-glass-primary w-full rounded-lg px-3 py-2 font-semibold">{busy ? "Saving…" : schedule ? "Save fee edits" : "Assign fees"}</button></div>
     {schedule && <p className="text-xs opacity-70 sm:col-span-2 lg:col-span-5">{schedule.currency} {schedule.paid.toLocaleString()} paid · {schedule.currency} {Math.max(schedule.amount - schedule.paid, 0).toLocaleString()} outstanding · {schedule.levelCode ?? "Selected level"}</p>}
     {notice && <p role="status" className="text-sm text-emerald-700 sm:col-span-2 lg:col-span-5">{notice}</p>}
-    {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2 lg:col-span-5">{error}</p>}
+    {error && <div role="alert" className="grid gap-2 text-sm text-red-700 sm:col-span-2 lg:col-span-5">
+      <p>{error}</p>
+      {error.includes("already has a fee schedule for this level and term") && <Link
+        className="btn-glass w-fit rounded-lg px-3 py-2 font-semibold text-[var(--foreground)]"
+        href={`/finance/students?q=${encodeURIComponent(student.registrationNumber || student.name)}#student-${student.id}`}
+      >Open this student’s existing fee schedule</Link>}
+    </div>}
   </form>;
 }
