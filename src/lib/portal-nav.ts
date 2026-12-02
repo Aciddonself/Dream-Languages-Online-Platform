@@ -1,4 +1,4 @@
-﻿export type NavItem = { href: string; label: string; icon?: string; group?: string };
+export type NavItem = { href: string; label: string; icon?: string; group?: string };
 
 type Entry = [slug: string, label: string, icon: string];
 
@@ -57,7 +57,7 @@ const admin = build("/admin", {
   Finance: [
     ["weekly-cashbook", "Weekly cashbook", "🧾"],
     ["student-fees", "Student fees by language", "🧮"],
-    ["/finance/students", "Assign student fees", "🏷️"],
+    ["/finance/students", "Students by language", "👥"],
     ["/finance/payments", "Record a payment", "💳"],
     ["holds", "Holds", "⏸️"],
     ["receipts", "Receipts", "🧾"],
@@ -174,7 +174,7 @@ const finance = build("/finance", {
     ["notifications", "Notifications", "🔔"],
   ],
   Finance: [
-    ["/finance/students", "Assign student fees", "🏷️"],
+    ["/finance/students", "Students by language", "👥"],
     ["verification", "Payment verification queue", "🔍"],
     ["payments", "Record payment", "💳"],
     ["receipts", "Receipts", "🧾"],
