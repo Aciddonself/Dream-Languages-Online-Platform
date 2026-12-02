@@ -44,8 +44,11 @@ export async function POST(request: Request) {
       .where(and(eq(classes.departmentId, student.departmentId), eq(classes.levelId, input.levelId), isNull(classes.deletedAt), isNull(departments.deletedAt), eq(departments.isLanguage, true))).limit(1);
     if (!classLevel && level.departmentId !== student.departmentId) return { error: "This level is not available in the student’s language department.", status: 409 as const };
     const [existing] = input.scheduleId ? await tx.select().from(feeSchedules)
-      .where(and(eq(feeSchedules.id, input.scheduleId), eq(feeSchedules.studentId, student.id))).for("update").limit(1) : [];
-    if (input.scheduleId && !existing) return { error: "Fee schedule not found for this student.", status: 404 as const };
+      .where(eq(feeSchedules.id, input.scheduleId)).for("update").limit(1) : [];
+    if (input.scheduleId && !existing) return { error: "Fee schedule not found.", status: 404 as const };
+    if (existing && existing.studentId !== student.id && existing.paid > 0) {
+      return { error: "This fee schedule already has payments. Its student cannot be changed; contact the finance administrator to correct the payment ledger.", status: 409 as const };
+    }
     const paid = existing?.paid ?? 0;
     if (input.amount < paid) return { error: "Total fees due cannot be less than the amount already paid.", status: 409 as const };
     if (existing && paid > 0 && existing.currency !== input.currency) return { error: "Currency cannot be changed after payments have been applied.", status: 409 as const };
@@ -67,7 +70,7 @@ export async function POST(request: Request) {
       status: paid >= input.amount ? "paid" : paid > 0 ? "partial" : "unpaid",
     };
     let scheduleId = existing?.id;
-    if (existing) await tx.update(feeSchedules).set(scheduleValues).where(eq(feeSchedules.id, existing.id));
+    if (existing) await tx.update(feeSchedules).set({ ...scheduleValues, studentId: student.id }).where(eq(feeSchedules.id, existing.id));
     else {
       const [created] = await tx.insert(feeSchedules).values({ studentId: student.id, ...scheduleValues, paid: 0 }).returning({ id: feeSchedules.id });
       scheduleId = created.id;
@@ -75,6 +78,7 @@ export async function POST(request: Request) {
     await tx.insert(auditLogs).values({
       actorId: actor.id, action: existing ? "edit_student_fee_schedule" : "create_student_fee_schedule",
       entityType: "fee_schedule", entityId: scheduleId,
+      before: existing ? { studentId: existing.studentId, feeStructureId: existing.feeStructureId, amount: existing.amount, paid: existing.paid, currency: existing.currency, dueDate: existing.dueDate } : undefined,
       after: { studentId: student.id, departmentId: student.departmentId, levelId: level.id, levelCode: level.code, amount: input.amount, paid, currency: input.currency, dueDate: input.dueDate || null },
     });
     return { ok: true as const, scheduleId };

@@ -41,9 +41,9 @@ export function FinanceStudentFeesManager({ students, levels }: { students: Stud
       </div>
       {student.schedules.length ? student.schedules.map((schedule) => <FeeScheduleEditor
         key={schedule.id + ":" + schedule.amount + ":" + schedule.paid + ":" + schedule.currency + ":" + schedule.dueDate + ":" + schedule.levelId}
-        student={student} levels={options} schedule={schedule}
+        student={student} students={students} levels={levels} schedule={schedule}
       />) : <p className="rounded-xl border border-dashed border-[var(--border)] p-3 text-sm opacity-70">No fee schedule yet. Add this student’s fees by language level before recording a payment.</p>}
-      {student.departmentId ? <FeeScheduleEditor key={student.id + ":new"} student={student} levels={options} /> : <p className="text-sm text-amber-800">Assign a language department before setting fees by level.</p>}
+      {student.departmentId ? <FeeScheduleEditor key={student.id + ":new"} student={student} students={students} levels={levels} /> : <p className="text-sm text-amber-800">Assign a language department before setting fees by level.</p>}
       {student.departmentId && !options.length && <p className="text-sm text-amber-800">No active classes with language levels are available in this department.</p>}
       <section className="border-t border-[var(--border)] pt-3" aria-label={`Receipts for ${student.name}`}>
         <h3 className="font-semibold">Verified payments and receipts</h3>
@@ -57,8 +57,9 @@ export function FinanceStudentFeesManager({ students, levels }: { students: Stud
   </div>;
 }
 
-function FeeScheduleEditor({ student, levels, schedule }: { student: Student; levels: Level[]; schedule?: Schedule }) {
+function FeeScheduleEditor({ student, students, levels, schedule }: { student: Student; students: Student[]; levels: Level[]; schedule?: Schedule }) {
   const router = useRouter();
+  const [studentId, setStudentId] = useState(student.id);
   const [levelId, setLevelId] = useState(schedule?.levelId ?? student.currentLevelId ?? "");
   const [amount, setAmount] = useState(schedule ? String(schedule.amount) : "");
   const [currency, setCurrency] = useState(schedule?.currency ?? "UGX");
@@ -66,11 +67,24 @@ function FeeScheduleEditor({ student, levels, schedule }: { student: Student; le
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const selectedStudent = students.find((item) => item.id === studentId) ?? student;
+  const availableLevels = levels.filter((level) => level.departmentId === selectedStudent.departmentId);
   async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    event.preventDefault(); setError(""); setNotice("");
+    const isNewAssignment = !schedule;
+    const isStudentCorrection = Boolean(schedule && studentId !== student.id);
+    if (isNewAssignment || isStudentCorrection) {
+      const identity = [selectedStudent.registrationNumber, selectedStudent.departmentName].filter(Boolean).join(" · ");
+      const selectedLevel = availableLevels.find((level) => level.id === levelId);
+      const prompt = isStudentCorrection
+        ? `You are moving this fee schedule to ${selectedStudent.name}${identity ? ` (${identity})` : ""}. Confirm this is the correct student before saving the correction.`
+        : `Before assigning ${currency} ${Number(amount || 0).toLocaleString()}${selectedLevel ? ` for ${selectedLevel.code}` : ""}, check that this is the right student: ${selectedStudent.name}${identity ? ` (${identity})` : ""}. Continue?`;
+      if (!window.confirm(prompt)) return;
+    }
+    setBusy(true);
     try {
       const response = await fetch("/api/finance/student-fees", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        studentId: student.id, scheduleId: schedule?.id, levelId, amount: Number(amount), currency, dueDate: dueDate || null,
+        studentId, scheduleId: schedule?.id, levelId, amount: Number(amount), currency, dueDate: dueDate || null,
       }) });
       const data = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? "Could not save this fee schedule.");
@@ -79,9 +93,20 @@ function FeeScheduleEditor({ student, levels, schedule }: { student: Student; le
     finally { setBusy(false); }
   }
   return <form onSubmit={save} className="grid gap-3 rounded-xl border border-[var(--border)] bg-white/25 p-3 sm:grid-cols-2 lg:grid-cols-5">
+    {schedule && <label className="grid gap-1 text-sm font-semibold sm:col-span-2 lg:col-span-1">Assigned student
+      <select className="glass rounded-lg px-3 py-2" value={studentId} onChange={(event) => {
+        const nextId = event.target.value;
+        const nextStudent = students.find((item) => item.id === nextId);
+        setStudentId(nextId);
+        if (nextStudent?.departmentId !== selectedStudent.departmentId) setLevelId(nextStudent?.currentLevelId ?? "");
+      }} required>
+        {students.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.registrationNumber ?? "No registration number"} · {item.departmentName ?? "No department"}</option>)}
+      </select>
+      <span className="text-xs font-normal opacity-70">To move a schedule to another student, clear the page filters first so the correct student is listed.</span>
+    </label>}
     <label className="grid gap-1 text-sm font-semibold sm:col-span-2 lg:col-span-1">Language level
       <select className="glass rounded-lg px-3 py-2" value={levelId} onChange={(event) => setLevelId(event.target.value)} required>
-        <option value="">Choose level</option>{levels.map((level) => <option key={level.id} value={level.id}>{level.departmentName} · {level.code} · {level.name}</option>)}
+        <option value="">Choose level</option>{availableLevels.map((level) => <option key={level.id} value={level.id}>{level.departmentName} · {level.code} · {level.name}</option>)}
       </select>
     </label>
     <label className="grid gap-1 text-sm font-semibold">Total fees due
@@ -93,7 +118,7 @@ function FeeScheduleEditor({ student, levels, schedule }: { student: Student; le
     <label className="grid gap-1 text-sm font-semibold">Due date
       <input className="glass rounded-lg px-3 py-2" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
     </label>
-    <div className="flex items-end"><button type="submit" disabled={busy || !levels.length} className="btn-glass btn-glass-primary w-full rounded-lg px-3 py-2 font-semibold">{busy ? "Saving…" : schedule ? "Save fee edits" : "Assign fees"}</button></div>
+    <div className="flex items-end"><button type="submit" disabled={busy || !availableLevels.length} className="btn-glass btn-glass-primary w-full rounded-lg px-3 py-2 font-semibold">{busy ? "Saving…" : schedule ? "Save fee edits" : "Assign fees"}</button></div>
     {schedule && <p className="text-xs opacity-70 sm:col-span-2 lg:col-span-5">{schedule.currency} {schedule.paid.toLocaleString()} paid · {schedule.currency} {Math.max(schedule.amount - schedule.paid, 0).toLocaleString()} outstanding · {schedule.levelCode ?? "Selected level"}</p>}
     {notice && <p role="status" className="text-sm text-emerald-700 sm:col-span-2 lg:col-span-5">{notice}</p>}
     {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2 lg:col-span-5">{error}</p>}
