@@ -58,7 +58,7 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
         toast.error(text);
         return;
       }
-      const roleLabel = ({ admin: "Admin", student: "Student", applicant: "Applicant", teacher: "Teacher", finance: "Finance officer", head_academics: "Head of Academics" } as Record<string, string>)[form.role] ?? "User";
+      const roleLabel = ({ admin: "Admin", student: "Student", applicant: "Applicant", teacher: "Teacher", finance: "Finance officer", head_academics: "Head of Academics", guest: "Community member" } as Record<string, string>)[form.role] ?? "User";
       const name = `${form.firstName} ${form.lastName}`.trim();
       const message = result.user?.registrationNumber
         ? `${roleLabel} ${name} created. Registration number: ${result.user.registrationNumber}`
@@ -117,6 +117,7 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
             <option value="teacher">Teacher</option>
             <option value="finance">Finance</option>
             <option value="head_academics">Head of Academics</option>
+            <option value="guest">Community member</option>
             {canCreateAdmin && <option value="admin">Admin</option>}
           </select>
         </label>
@@ -126,6 +127,7 @@ export function AdminUserCreate({ canCreateAdmin = false, departments = [], clas
             <input ref={photoInput} className="min-w-0 max-w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" required />
           </label>
         )}
+        {form.role === "guest" && <p className="rounded-lg border border-[var(--border)] p-2 text-xs opacity-75">Community accounts can only access discussions, shared links, and scheduled community meetings. They are not school students and cannot be assigned fees, classes, or attendance.</p>}
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
           <span>Language department{needsLanguage ? " (required)" : " (optional)"}</span>
           <select

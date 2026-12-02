@@ -16,31 +16,22 @@ export async function getDiscussionHubData(userId: string, role: string) {
     ? await db.select({ id: departments.id, name: departments.name }).from(departments)
         .where(and(...languageConditions)).orderBy(departments.name)
     : [];
+  const fields = { id: discussionRooms.id, title: discussionRooms.title, topic: discussionRooms.topic, classId: discussionRooms.classId, className: classes.name, createdAt: discussionRooms.createdAt, meetUrl: discussionRooms.meetUrl, startsAt: discussionRooms.startsAt };
   const rooms = role === "super_admin" || role === "admin"
-    ? await db.select({
-        id: discussionRooms.id,
-        title: discussionRooms.title,
-        topic: discussionRooms.topic,
-        classId: discussionRooms.classId,
-        className: classes.name,
-        createdAt: discussionRooms.createdAt,
-      }).from(discussionRooms).leftJoin(classes, eq(discussionRooms.classId, classes.id))
+    ? await db.select(fields).from(discussionRooms).leftJoin(classes, eq(discussionRooms.classId, classes.id))
         .where(eq(discussionRooms.status, "open"))
-    : await db.select({
-        id: discussionRooms.id,
-        title: discussionRooms.title,
-        topic: discussionRooms.topic,
-        classId: discussionRooms.classId,
-        className: classes.name,
-        createdAt: discussionRooms.createdAt,
-      }).from(roomMembers)
+    : role === "guest"
+      ? await db.select(fields).from(discussionRooms).leftJoin(classes, eq(discussionRooms.classId, classes.id))
+        .where(and(eq(discussionRooms.status, "open"), eq(discussionRooms.visibility, "public")))
+      : await db.select(fields).from(roomMembers)
         .innerJoin(discussionRooms, eq(roomMembers.roomId, discussionRooms.id))
         .leftJoin(classes, eq(discussionRooms.classId, classes.id))
         .where(and(eq(roomMembers.userId, userId), eq(discussionRooms.status, "open")));
   return {
     classes: schoolClasses,
     languages,
-    rooms: rooms.map((room) => ({ ...room, createdAt: room.createdAt.toISOString() })),
-    canCreate,
+    rooms: rooms.map((room) => ({ ...room, createdAt: room.createdAt.toISOString(), startsAt: room.startsAt?.toISOString() ?? null })),
+    canCreate: canCreate || role === "guest",
+    communityMode: role === "guest",
   };
 }

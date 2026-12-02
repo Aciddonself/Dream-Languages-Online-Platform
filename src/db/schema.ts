@@ -266,6 +266,7 @@ export const timetableSessions = pgTable("timetable_sessions", {
   liveEndedAt: timestamp("live_ended_at"),
   teacherCheckInAt: timestamp("teacher_check_in_at"),
   teacherCheckOutAt: timestamp("teacher_check_out_at"),
+  teacherAttendanceStatus: varchar("teacher_attendance_status", { length: 16 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -796,6 +797,8 @@ export const discussionRooms = pgTable("discussion_rooms", {
   classId: uuid("class_id").references(() => classes.id),
   departmentId: uuid("department_id").references(() => departments.id),
   ownerId: uuid("owner_id").references(() => users.id),
+  meetUrl: text("meet_url"),
+  startsAt: timestamp("starts_at"),
   status: varchar("status", { length: 16 }).default("open").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

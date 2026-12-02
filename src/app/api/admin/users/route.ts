@@ -96,7 +96,7 @@ const createUserSchema = z.object({
   password: z.string().min(10).max(256),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
-  role: z.enum(["admin", "head_academics", "teacher", "finance", "student", "applicant"]),
+  role: z.enum(["admin", "head_academics", "teacher", "finance", "student", "applicant", "guest"]),
   departmentId: z.string().uuid().optional().or(z.literal("")),
   classId: z.string().uuid().optional().or(z.literal("")),
   teacherClassIds: z.array(z.string().uuid()).optional(),
@@ -182,6 +182,9 @@ async function createUserRequest(req: Request) {
   } else if (classId) {
     return NextResponse.json({ error: "Only a student account is assigned to an enrolled class during creation." }, { status: 400 });
   }
+  if (role === "guest" && (departmentId || teacherClassIds.length || teachingLevels.length)) {
+    return NextResponse.json({ error: "Community accounts cannot be assigned to school departments or classes." }, { status: 400 });
+  }
   if (role === "teacher" && !teachingLevels.length) {
     if (!teacherClassIds.length) return NextResponse.json({ error: "Choose one or more specific classes for this teacher." }, { status: 400 });
   }
@@ -244,7 +247,7 @@ async function createUserRequest(req: Request) {
           authId,
           role,
           departmentId: selectedClass?.departmentId ?? (departmentId || null),
-          status: role === "applicant" ? "applicant" : "registered",
+      status: role === "applicant" ? "applicant" : "registered",
           firstName,
           lastName,
           displayName: `${firstName} ${lastName}`,
@@ -326,6 +329,7 @@ async function updateUserRequest(req: Request) {
     z.object({ action: z.literal("archive_others"), confirmation: z.literal("ARCHIVE OTHER ACCOUNTS") }),
     z.object({ userId: z.string().uuid(), action: z.literal("admit_applicant") }),
     z.object({ userId: z.string().uuid(), action: z.literal("set_department"), departmentId: z.string().uuid() }),
+    z.object({ userId: z.string().uuid(), action: z.literal("set_study_mode"), studyMode: z.enum(["online", "physical"]).nullable() }),
     z.object({ userId: z.string().uuid(), action: z.literal("set_class"), classId: z.string().uuid() }),
     z.object({ userId: z.string().uuid(), action: z.literal("set_teacher_classes"), departmentId: z.string().uuid(), classIds: z.array(z.string().uuid()).max(100) }),
     z.object({
@@ -354,6 +358,16 @@ async function updateUserRequest(req: Request) {
   ]).safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   const action = parsed.data;
+
+  if (action.action === "set_study_mode") {
+    const [account] = await db.select().from(users).where(eq(users.id, action.userId)).limit(1);
+    if (!account || account.deletedAt || account.role !== "student") return NextResponse.json({ error: "Active registered student not found." }, { status: 404 });
+    await db.transaction(async (tx: any) => {
+      await tx.update(users).set({ studyMode: action.studyMode, updatedAt: new Date() }).where(eq(users.id, account.id));
+      await tx.insert(auditLogs).values({ actorId: actor.id, action: "set_student_study_mode", entityType: "user", entityId: account.id, before: { studyMode: account.studyMode }, after: { studyMode: action.studyMode }, ip: clientIp(req) });
+    });
+    return NextResponse.json({ ok: true });
+  }
 
   if (action.action === "set_teacher_level") {
     const [account] = await db.select().from(users).where(eq(users.id, action.userId)).limit(1);

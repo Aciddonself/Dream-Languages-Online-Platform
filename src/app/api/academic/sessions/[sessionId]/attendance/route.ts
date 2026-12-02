@@ -8,7 +8,7 @@ import { notifySchoolAudience } from "@/lib/notification-delivery";
 import { z } from "zod";
 
 const actionSchema = z.object({
-  action: z.enum(["start", "end", "check_in", "check_out", "confirm", "mark_absent", "correct"]),
+  action: z.enum(["start", "end", "check_in", "check_out", "confirm", "mark_absent", "correct", "teacher_attendance"]),
   studentId: z.string().uuid().optional(),
   status: z.enum(["present", "absent"]).optional(),
   checkInAt: z.coerce.date().optional(),
@@ -153,13 +153,28 @@ export async function POST(request: Request, { params }: RouteContext) {
   const now = new Date();
   const manager = await canManageSession(user.id, user.role, session);
 
+  if (action === "teacher_attendance") {
+    if (!manager || !["admin", "super_admin", "head_academics"].includes(user.role)) return NextResponse.json({ error: "Only Admin or Head of Academics can record teacher attendance manually." }, { status: 403 });
+    if (!parsed.data.status || !session.liveEndedAt || !parsed.data.reason?.trim()) return NextResponse.json({ error: "Select present or absent and provide a reason after the class ends." }, { status: 400 });
+    const present = parsed.data.status === "present";
+    const previous = { status: session.teacherAttendanceStatus, checkInAt: session.teacherCheckInAt, checkOutAt: session.teacherCheckOutAt };
+    const checkInAt = present ? session.teacherCheckInAt : null;
+    const checkOutAt = present ? session.teacherCheckOutAt : null;
+    await db.transaction(async (tx: any) => {
+      await tx.update(timetableSessions).set({ teacherAttendanceStatus: parsed.data.status, teacherCheckInAt: checkInAt, teacherCheckOutAt: checkOutAt }).where(eq(timetableSessions.id, session.id));
+      await tx.insert(auditLogs).values({ actorId: user.id, action: "manually_record_teacher_attendance", entityType: "timetable_session", entityId: session.id, before: previous, after: { status: parsed.data.status, checkInAt, checkOutAt, reason: parsed.data.reason } });
+    });
+    return NextResponse.json({ ok: true, status: parsed.data.status, checkInAt, checkOutAt });
+  }
+
   if (action === "start") {
     if (!manager) return NextResponse.json({ error: "Only the assigned teacher or academic administrator can start class" }, { status: 403 });
     if (session.liveStartedAt) return NextResponse.json({ error: "This class has already started" }, { status: 409 });
     if (now < new Date(session.startsAt.getTime() - 30 * 60_000) || now >= session.endsAt) {
       return NextResponse.json({ error: "Class can only be started from 30 minutes before its scheduled time until its scheduled end" }, { status: 409 });
     }
-    await db.update(timetableSessions).set({ liveStartedAt: now, teacherCheckInAt: now }).where(eq(timetableSessions.id, session.id));
+    const isAssignedTeacher = user.role === "teacher" && session.teacherId === user.id;
+    await db.update(timetableSessions).set({ liveStartedAt: now, ...(isAssignedTeacher ? { teacherCheckInAt: now, teacherAttendanceStatus: "present" } : {}) }).where(eq(timetableSessions.id, session.id));
     try {
       const [schoolClass] = session.classId
         ? await db.select({ departmentName: departments.name }).from(classes)
@@ -183,7 +198,8 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (!session.liveStartedAt || session.liveEndedAt) return NextResponse.json({ error: "This class is not currently live" }, { status: 409 });
     const lastAttendanceMinute = new Date(Math.min(now.getTime(), session.endsAt.getTime()));
     await db.transaction(async (tx: any) => {
-      await tx.update(timetableSessions).set({ liveEndedAt: now, teacherCheckOutAt: now }).where(eq(timetableSessions.id, session.id));
+      const isAssignedTeacher = user.role === "teacher" && session.teacherId === user.id;
+      await tx.update(timetableSessions).set({ liveEndedAt: now, ...(isAssignedTeacher ? { teacherCheckOutAt: now } : {}) }).where(eq(timetableSessions.id, session.id));
       await tx.update(attendance)
         .set({ checkOutAt: lastAttendanceMinute })
         .where(and(eq(attendance.sessionId, session.id), isNotNull(attendance.checkInAt), isNull(attendance.checkOutAt), inArray(attendance.status, ["pending", "present"])));

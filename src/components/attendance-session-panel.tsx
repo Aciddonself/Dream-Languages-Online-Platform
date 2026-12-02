@@ -15,6 +15,7 @@ type SessionOption = {
   liveEndedAt: string | null;
   teacherCheckInAt?: string | null;
   teacherCheckOutAt?: string | null;
+  teacherAttendanceStatus?: string | null;
   meetUrl: string | null;
 };
 
@@ -47,9 +48,11 @@ function time(value: string | null | undefined) {
 export function AttendanceSessionPanel({
   sessions,
   audience,
+  canManageTeacherAttendance = false,
 }: {
   sessions: SessionOption[];
   audience: "student" | "teacher";
+  canManageTeacherAttendance?: boolean;
 }) {
   const router = useRouter();
   const [states, setStates] = useState<Record<string, AttendanceState>>({});
@@ -110,6 +113,12 @@ export function AttendanceSessionPanel({
     }
   }
 
+  function recordTeacherStatus(sessionId: string, status: "present" | "absent") {
+    const reason = window.prompt(`Reason for marking the teacher ${status}:`);
+    if (!reason?.trim()) return;
+    void act(sessionId, "teacher_attendance", undefined, { status, reason: reason.trim() });
+  }
+
   function localDateTime(value: string) {
     const date = new Date(value);
     date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -168,7 +177,8 @@ export function AttendanceSessionPanel({
 
             {audience === "teacher" ? (
               <>
-                <p className="mt-3 text-sm opacity-70">Teacher check-in {time(current.teacherCheckInAt)} · check-out {time(current.teacherCheckOutAt)}</p>
+                <p className="mt-3 text-sm opacity-70">Teacher attendance: {current.teacherAttendanceStatus ?? (current.teacherCheckInAt ? "Present" : "Not recorded")} · check-in {time(current.teacherCheckInAt)} · check-out {time(current.teacherCheckOutAt)}</p>
+                {canManageTeacherAttendance && current.liveEndedAt && <div className="mt-2 flex flex-wrap gap-2"><GlassButton variant="glass" disabled={busy[session.id]} onClick={() => recordTeacherStatus(session.id, "present")}>Record teacher present</GlassButton><GlassButton variant="glass" disabled={busy[session.id]} onClick={() => recordTeacherStatus(session.id, "absent")}>Record teacher absent</GlassButton></div>}
                 {state?.roster?.length ? (
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full min-w-[660px] text-sm">

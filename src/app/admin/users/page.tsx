@@ -13,6 +13,7 @@ import { AdminStudentPhotoControl } from "@/components/admin-student-photo-contr
 import { StudentDocumentStampControl } from "@/components/student-document-stamp-control";
 import { AdminUserClassAssignment } from "@/components/admin-user-class-assignment";
 import { AdminUserEdit } from "@/components/admin-user-edit";
+import { AdminStudentStudyMode } from "@/components/admin-student-study-mode";
 import { AdminUserArchiveButton, AdminUserPermanentDelete } from "@/components/admin-user-delete-actions";
 import { and, asc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
@@ -122,6 +123,10 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
           <p className="mb-3 text-sm">Only the super admin can archive all other accounts. Archived accounts cannot sign in, and their learning, payment, and attendance history is retained.</p>
           {actor.role === "super_admin" && <AdminUserArchiveOthers />}
         </div>
+        <nav className="flex flex-wrap gap-2" aria-label="Filter users by school role">
+          {[['student','Students'],['teacher','Teachers'],['head_academics','Head of Academics'],['finance','Finance']].map(([value,label]) => <Link key={value} href={`/admin/users?role=${value}`} aria-current={role === value ? "page" : undefined} className={`glass rounded-lg px-3 py-2 text-sm font-semibold ${role === value ? "ring-2 ring-[var(--accent)]" : ""}`}>{label}</Link>)}
+          <Link href="/admin/users" aria-current={!role ? "page" : undefined} className="glass rounded-lg px-3 py-2 text-sm font-semibold">All accounts</Link>
+        </nav>
         <form method="get" className="flex flex-wrap gap-2">
           {includeArchived && <input type="hidden" name="archived" value="1" />}
           <input name="q" defaultValue={term} placeholder="Search registration no. (e.g. DLA/2026/REG/0001), name or email" className="glass min-w-0 flex-1 px-4 py-2.5 outline-none" />
@@ -189,7 +194,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                 </td>
                 <td className="p-3 font-mono text-xs">{u.registrationNumber ?? "Not assigned"}</td>
                 <td className="p-3">{u.departmentName ?? <span className="opacity-50">Not assigned</span>}</td>
-                <td className="p-3">{u.role === "student" || u.role === "applicant" ? u.studyMode === "online" ? "Online" : u.studyMode === "physical" ? "Physical" : <span className="opacity-50">Not specified</span> : <span className="opacity-50">Not applicable</span>}</td>
+                <td className="p-3">{u.role === "student" ? <AdminStudentStudyMode userId={u.id} studyMode={u.studyMode} /> : u.role === "applicant" ? u.studyMode === "online" ? "Online" : u.studyMode === "physical" ? "Physical" : <span className="opacity-50">Not specified</span> : <span className="opacity-50">Not applicable</span>}</td>
                 <td className="p-3">{(u.role === "teacher" || u.role === "student") && u.status !== "archived"
                   ? <AdminUserClassAssignment userId={u.id} role={u.role} departmentId={u.departmentId} assignedClassId={u.role === "student" ? classByStudent.get(u.id) ?? "" : ""} assignedClassIds={u.role === "teacher" ? assignedClassIdsByTeacher.get(u.id) ?? [] : []} departments={languageDepartments} classes={classOptions} />
                   : <span className="opacity-50">Not applicable</span>}</td>

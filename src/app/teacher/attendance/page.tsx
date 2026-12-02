@@ -3,9 +3,10 @@ import { AttendanceSessionPanel } from "@/components/attendance-session-panel";
 import { AttendanceTrendChart } from "@/components/attendance-trend-chart";
 import { PortalShell } from "@/components/portal-shell";
 import { db } from "@/db";
-import { attendance, classes, departments, enrolments, timetableSessions } from "@/db/schema";
+import { attendance, classes, departments, enrolments, timetableSessions, users } from "@/db/schema";
 import { requireRole } from "@/lib/rbac";
 import { classAttendanceTrend } from "@/lib/attendance-trends";
+import { calculateAttendancePercent } from "@/lib/attendance";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ export default async function TeacherAttendancePage({ searchParams }: { searchPa
       liveEndedAt: timetableSessions.liveEndedAt,
       teacherCheckInAt: timetableSessions.teacherCheckInAt,
       teacherCheckOutAt: timetableSessions.teacherCheckOutAt,
+      teacherAttendanceStatus: timetableSessions.teacherAttendanceStatus,
       meetUrl: timetableSessions.meetUrl,
     })
     .from(timetableSessions)
@@ -64,6 +66,14 @@ export default async function TeacherAttendancePage({ searchParams }: { searchPa
   const records = completedIds.length ? await db.select({ sessionId: attendance.sessionId, studentId: attendance.studentId, status: attendance.status, checkInAt: attendance.checkInAt, checkOutAt: attendance.checkOutAt })
     .from(attendance).where(inArray(attendance.sessionId, completedIds)) : [];
   const trend = classAttendanceTrend(completed, records, new Map<string, number>(completed.map((session) => [session.id, session.classId ? countByClass.get(session.classId) ?? 0 : 0])));
+  const assignedClasses = await db.select({ id: classes.id, name: classes.name, departmentName: departments.name }).from(classes)
+    .leftJoin(departments, eq(classes.departmentId, departments.id))
+    .where(and(eq(classes.teacherId, user.id), isNull(classes.deletedAt), departmentId ? eq(classes.departmentId, departmentId) : undefined)).orderBy(asc(departments.name), asc(classes.name));
+  const assignedIds = assignedClasses.map((item) => item.id);
+  const assignedStudents = assignedIds.length ? await db.select({ classId: enrolments.classId, id: users.id, name: users.displayName, firstName: users.firstName, lastName: users.lastName, registrationNumber: users.registrationNumber, studyMode: users.studyMode })
+    .from(enrolments).innerJoin(users, eq(enrolments.studentId, users.id))
+    .where(and(inArray(enrolments.classId, assignedIds), eq(enrolments.status, "active"), eq(users.role, "student"), inArray(users.status, ["active", "registered"]), isNull(users.deletedAt)))
+    .orderBy(asc(users.displayName)) : [];
   return (
     <PortalShell title="Teacher Portal" nav={nav}>
       <div className="mb-5">
@@ -80,6 +90,13 @@ export default async function TeacherAttendancePage({ searchParams }: { searchPa
         {departmentId && <a href={user.role === "teacher" ? "/teacher/attendance" : "/hoc/attendance"} className="glass rounded-xl px-4 py-2.5">Clear</a>}
       </form>
       <AttendanceTrendChart title="Class attendance" months={trend} />
+      {user.role === "teacher" && <section className="glass mb-5 overflow-hidden rounded-2xl">
+        <div className="border-b border-white/10 p-4"><h2 className="font-semibold">My assigned students</h2><p className="text-sm opacity-65">Students are grouped by your assigned class and show their online or physical study mode and attendance rate.</p></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm"><thead className="bg-white/5 text-left"><tr><th className="p-3">Student</th><th className="p-3">Registration</th><th className="p-3">Language class</th><th className="p-3">Study mode</th><th className="p-3">Attendance rate</th></tr></thead><tbody>
+          {assignedStudents.map((student) => { const classSessions = completed.filter((item) => item.classId === student.classId); const rate = calculateAttendancePercent(classSessions, records, student.id); const schoolClass = assignedClasses.find((item) => item.id === student.classId); return <tr key={student.id + student.classId} className="border-t border-white/10"><td className="p-3 font-semibold">{student.name ?? ([student.firstName, student.lastName].filter(Boolean).join(" ") || "Student")}</td><td className="p-3 font-mono text-xs">{student.registrationNumber ?? "Not assigned"}</td><td className="p-3">{schoolClass?.departmentName ?? "Language"} · {schoolClass?.name ?? "Class"}</td><td className="p-3">{student.studyMode === "online" ? "Online" : student.studyMode === "physical" ? "Physical" : "Not specified"}</td><td className="p-3">{rate}%</td></tr>; })}
+          {!assignedStudents.length && <tr><td colSpan={5} className="p-5 text-center opacity-65">No active students are enrolled in your assigned classes yet.</td></tr>}
+        </tbody></table></div>
+      </section>}
       <AttendanceSessionPanel sessions={sessions.map((session) => ({
         ...session,
         className: session.className ? `${session.departmentName ?? "Unassigned"} · ${session.className}` : session.className,

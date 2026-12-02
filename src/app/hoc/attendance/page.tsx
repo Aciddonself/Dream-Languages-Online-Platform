@@ -20,7 +20,7 @@ const nav = [
 ];
 
 export default async function HocAttendancePage({ searchParams }: { searchParams: Promise<{ departmentId?: string; studyMode?: string; q?: string }> }) {
-  await requireRole(["head_academics", "super_admin", "admin"]);
+  const actor = await requireRole(["head_academics", "super_admin", "admin"]);
   const { departmentId = "", studyMode = "", q = "" } = await searchParams;
   const search = q.trim().slice(0, 80);
   const languageDepartments = await db.select({ id: departments.id, name: departments.name }).from(departments)
@@ -38,6 +38,7 @@ export default async function HocAttendancePage({ searchParams }: { searchParams
       liveEndedAt: timetableSessions.liveEndedAt,
       teacherCheckInAt: timetableSessions.teacherCheckInAt,
       teacherCheckOutAt: timetableSessions.teacherCheckOutAt,
+      teacherAttendanceStatus: timetableSessions.teacherAttendanceStatus,
       meetUrl: timetableSessions.meetUrl,
     })
     .from(timetableSessions)
@@ -100,6 +101,7 @@ export default async function HocAttendancePage({ searchParams }: { searchParams
         {(departmentId || studyMode || search) && <Link href="/hoc/attendance" className="glass rounded-xl px-4 py-2.5">Clear</Link>}
       </form>
       <AttendanceTrendChart title="School-wide attendance" months={trend} />
+      <div className="mb-4 flex justify-end"><Link className="glass rounded-xl px-4 py-2.5 font-semibold" href={`/api/academic/attendance/weekly-report?week=${(() => { const date = new Date(Date.now() + 3 * 60 * 60_000); const day = date.getUTCDay() || 7; date.setUTCDate(date.getUTCDate() - day + 1); return date.toISOString().slice(0, 10); })()}`}>Download this week’s attendance PDF</Link></div>
       <GlassCard className="mb-5 overflow-hidden p-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3"><div><h2 className="font-semibold">Registered student directory</h2><p className="text-sm opacity-65">Online and physical learners stay in the same student registry.</p></div><span className="rounded-full border border-white/15 px-3 py-1 text-xs">{registeredStudents.length} shown</span></div>
         <div className="overflow-x-auto" role="region" aria-label="Registered student attendance directory" tabIndex={0}>
@@ -118,7 +120,7 @@ export default async function HocAttendancePage({ searchParams }: { searchParams
         liveEndedAt: session.liveEndedAt?.toISOString() ?? null,
         teacherCheckInAt: session.teacherCheckInAt?.toISOString() ?? null,
         teacherCheckOutAt: session.teacherCheckOutAt?.toISOString() ?? null,
-      }))} audience="teacher" />
+      }))} audience="teacher" canManageTeacherAttendance={actor.role !== "teacher"} />
     </PortalShell>
   );
 }

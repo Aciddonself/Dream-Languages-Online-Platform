@@ -60,6 +60,7 @@ export function roleHome(role: string) {
     case "finance": return "/finance";
     case "student": return "/student";
     case "applicant": return "/applicant";
+    case "guest": return "/community";
     default: return "/";
   }
 }
