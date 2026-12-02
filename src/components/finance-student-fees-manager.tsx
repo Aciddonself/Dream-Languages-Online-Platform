@@ -77,10 +77,11 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [existingScheduleId, setExistingScheduleId] = useState("");
   const selectedStudent = students.find((item) => item.id === studentId) ?? student;
   const availableLevels = levels.filter((level) => level.departmentId === selectedStudent.departmentId);
   async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(""); setNotice("");
+    event.preventDefault(); setError(""); setNotice(""); setExistingScheduleId("");
     const isNewAssignment = !schedule;
     const isStudentCorrection = Boolean(schedule && studentId !== student.id);
     if (isNewAssignment || isStudentCorrection) {
@@ -96,13 +97,16 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
       const response = await fetch("/api/finance/student-fees", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         studentId, scheduleId: schedule?.id, levelId, amount: Number(amount), currency, dueDate: dueDate || null,
       }) });
-      const data = await response.json().catch(() => ({})) as { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Could not save this fee schedule.");
+      const data = await response.json().catch(() => ({})) as { error?: string; existingScheduleId?: string };
+      if (!response.ok) {
+        setExistingScheduleId(data.existingScheduleId ?? "");
+        throw new Error(data.error ?? "Could not save this fee schedule.");
+      }
       setNotice("Fee details saved."); router.refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save this fee schedule."); }
     finally { setBusy(false); }
   }
-  return <form onSubmit={save} className="grid gap-3 rounded-xl border border-[var(--border)] bg-white/25 p-3 sm:grid-cols-2 lg:grid-cols-5">
+  return <form id={schedule ? `fee-schedule-${schedule.id}` : undefined} onSubmit={save} className="grid gap-3 rounded-xl border border-[var(--border)] bg-white/25 p-3 sm:grid-cols-2 lg:grid-cols-5">
     {schedule && <p className="font-semibold sm:col-span-2 lg:col-span-5">Edit / rectify this existing fee schedule</p>}
     {schedule && <label className="grid gap-1 text-sm font-semibold sm:col-span-2 lg:col-span-1">Assigned student
       <select className="glass rounded-lg px-3 py-2" value={studentId} onChange={(event) => {
@@ -136,8 +140,10 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
       <p>{error}</p>
       {error.includes("already has a fee schedule for this level and term") && <Link
         className="btn-glass w-fit rounded-lg px-3 py-2 font-semibold text-[var(--foreground)]"
-        href={`/finance/students?q=${encodeURIComponent(student.registrationNumber || student.name)}#student-${student.id}`}
-      >Open this student’s existing fee schedule</Link>}
+        href={existingScheduleId
+          ? `/finance/students?q=${encodeURIComponent(student.registrationNumber || student.name)}#fee-schedule-${existingScheduleId}`
+          : `/finance/students?q=${encodeURIComponent(student.registrationNumber || student.name)}#student-${student.id}`}
+      >Open the existing fee schedule for {student.name}</Link>}
     </div>}
   </form>;
 }

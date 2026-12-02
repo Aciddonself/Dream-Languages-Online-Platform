@@ -63,6 +63,7 @@ export async function POST(request: Request) {
       .where(and(...duplicateConditions)).limit(1);
     if (duplicate) return {
       error: "This student already has a fee schedule for this level and term. Open that schedule and use Save fee edits to correct the amount instead of assigning the fees again.",
+      existingScheduleId: duplicate.id,
       status: 409 as const,
     };
     const paid = existing?.paid ?? 0;
