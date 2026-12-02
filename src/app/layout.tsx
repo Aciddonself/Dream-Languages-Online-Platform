@@ -15,14 +15,18 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   metadataBase: new URL("https://dreamlanguagesug.online"),
   title: {
-    default: "Dream Languages And Adult Literacy",
+    default: "Dream Languages Uganda",
     template: "%s | DLA",
   },
   description:
     "Learn French, German, English, Spanish, Mandarin, Kiswahili and more with Dream Languages Uganda. Explore online and in-person language classes, adult literacy and study support.",
   alternates: { canonical: "/" },
+  icons: {
+    icon: "/dla-logo.png",
+    apple: "/dla-logo.png",
+  },
   openGraph: {
-    title: "Dream Languages And Adult Literacy",
+    title: "Dream Languages Uganda | Learn. Grow. Belong.",
     description:
       "Learn French, German, English, Spanish, Mandarin, Kiswahili and more with Dream Languages Uganda. Explore online and in-person language classes, adult literacy and study support.",
     url: "https://dreamlanguagesug.online",
@@ -36,6 +40,12 @@ export const metadata: Metadata = {
         alt: "Dream Languages And Adult Literacy",
       },
     ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Dream Languages Uganda | Learn. Grow. Belong.",
+    description: "Learn languages and practical skills with Dream Languages Uganda. Online and in-person classes for learners of every age.",
+    images: ["/og-image.png"],
   },
 };
 

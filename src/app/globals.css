@@ -88,6 +88,46 @@ body {
   font-weight: 600;
 }
 
+.dla-site-loading {
+  display: grid;
+  min-height: calc(100svh - 10rem);
+  place-items: center;
+  padding: clamp(1rem, 4vw, 3rem);
+  color: var(--text);
+  background: var(--bg);
+}
+.dla-site-loading-card {
+  width: min(100%, 920px);
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-glass);
+}
+.dla-site-loading-brand { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; }
+.dla-site-loading-brand img { flex: none; border-radius: 16px; object-fit: contain; }
+.dla-site-loading-name { margin: 0; color: var(--text); font-size: clamp(1.35rem, 4vw, 2rem); font-weight: 700; line-height: 1.15; }
+.dla-site-loading-tagline { margin: .3rem 0 0; color: var(--brand-secondary-soft); font-size: 1rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.dark .dla-site-loading-tagline { color: var(--brand-primary-soft); }
+.dla-site-loading-photo { position: relative; isolation: isolate; width: 100%; aspect-ratio: 16 / 8.5; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--bg-2); }
+.dla-site-loading-slide { z-index: 0; object-fit: cover; opacity: 0; animation: dla-loading-photo-cycle 12s infinite; }
+.dla-site-loading-slide:first-child { opacity: 1; }
+.dla-site-loading-caption { position: absolute; z-index: 2; right: 0; bottom: 0; left: 0; padding: 2rem 1.2rem .9rem; color: white; background: linear-gradient(transparent, rgb(4 22 42 / 78%)); font-weight: 700; }
+.dla-site-loading-message { margin: 1rem 0 .6rem; color: var(--text-muted); text-align: center; font-weight: 700; }
+.dla-site-loading-track { height: 6px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface-solid)); }
+.dla-site-loading-track span { display: block; width: 38%; height: 100%; border-radius: inherit; background: var(--brand-primary); animation: dla-loading-progress 1.6s ease-in-out infinite alternate; }
+@keyframes dla-loading-photo-cycle {
+  0%, 23% { opacity: 1; }
+  28%, 98% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes dla-loading-progress { from { transform: translateX(-15%); } to { transform: translateX(180%); } }
+@media (prefers-reduced-motion: reduce) {
+  .dla-site-loading-slide { display: none; animation: none; }
+  .dla-site-loading-slide:first-child { display: block; opacity: 1; }
+  .dla-site-loading-track span { width: 55%; animation: none; }
+}
+
 .review-font { font-family: var(--font-script); font-style: normal; font-weight: 400; }
 
 .app-content-layer {
