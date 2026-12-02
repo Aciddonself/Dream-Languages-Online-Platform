@@ -60,7 +60,7 @@ export default async function FinanceStudentsPage({ searchParams }: { searchPara
   const schedules = ids.length ? await db.select({
     id: feeSchedules.id, studentId: feeSchedules.studentId, amount: feeSchedules.amount, paid: feeSchedules.paid,
     currency: feeSchedules.currency, dueDate: feeSchedules.dueDate, status: feeSchedules.status,
-    levelId: feeStructures.levelId, levelCode: levels.code,
+    levelId: feeStructures.levelId, levelCode: levels.code, termId: feeStructures.termId,
   }).from(feeSchedules).leftJoin(feeStructures, eq(feeSchedules.feeStructureId, feeStructures.id))
     .leftJoin(levels, eq(feeStructures.levelId, levels.id)).where(inArray(feeSchedules.studentId, ids))
     .orderBy(desc(feeSchedules.createdAt)) : [];

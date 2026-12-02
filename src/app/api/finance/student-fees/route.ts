@@ -37,6 +37,8 @@ export async function POST(request: Request) {
       .where(and(eq(users.id, input.studentId), eq(users.role, "student"), isNull(users.deletedAt))).limit(1);
     if (!student || !["active", "registered"].includes(student.status)) return { error: "Active or registered student account not found.", status: 404 as const };
     if (!student.departmentId) return { error: "Assign the student to a language department before setting fees.", status: 409 as const };
+    // Serialize fee assignments per student so two quick submissions cannot create duplicates.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, student.id)).for("update").limit(1);
     const [level] = await tx.select({ id: levels.id, code: levels.code, name: levels.name, departmentId: levels.departmentId }).from(levels).where(eq(levels.id, input.levelId)).limit(1);
     if (!level) return { error: "Choose a valid language level.", status: 400 as const };
     const [classLevel] = await tx.select({ programmeId: classes.programmeId, termId: classes.termId }).from(classes)
@@ -49,6 +51,20 @@ export async function POST(request: Request) {
     if (existing && existing.studentId !== student.id && existing.paid > 0) {
       return { error: "This fee schedule already has payments. Its student cannot be changed; contact the finance administrator to correct the payment ledger.", status: 409 as const };
     }
+    const sameTerm = classLevel?.termId ? eq(feeStructures.termId, classLevel.termId) : isNull(feeStructures.termId);
+    const duplicateConditions = [
+      eq(feeSchedules.studentId, student.id),
+      eq(feeStructures.levelId, level.id),
+      sameTerm,
+      existing ? ne(feeSchedules.id, existing.id) : undefined,
+    ].filter(Boolean);
+    const [duplicate] = await tx.select({ id: feeSchedules.id }).from(feeSchedules)
+      .innerJoin(feeStructures, eq(feeSchedules.feeStructureId, feeStructures.id))
+      .where(and(...duplicateConditions)).limit(1);
+    if (duplicate) return {
+      error: "This student already has a fee schedule for this level and term. Open that schedule and use Save fee edits to correct the amount instead of assigning the fees again.",
+      status: 409 as const,
+    };
     const paid = existing?.paid ?? 0;
     if (input.amount < paid) return { error: "Total fees due cannot be less than the amount already paid.", status: 409 as const };
     if (existing && paid > 0 && existing.currency !== input.currency) return { error: "Currency cannot be changed after payments have been applied.", status: 409 as const };

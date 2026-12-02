@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { GlassCard } from "@/components/ui/glass";
 
 type Level = { id: string; code: string; name: string; departmentId: string; departmentName: string };
-type Schedule = { id: string; amount: number; paid: number; currency: string; dueDate: string; status: string; levelId: string | null; levelCode: string | null };
+type Schedule = { id: string; amount: number; paid: number; currency: string; dueDate: string; status: string; levelId: string | null; levelCode: string | null; termId?: string | null };
 type Receipt = { paymentId: string; amount: number; currency: string; method: string; paidAt: string };
 type Student = { id: string; name: string; email: string; registrationNumber: string | null; departmentId: string | null; departmentName: string | null; studyMode: string | null; currentLevelId: string | null; currentLevelCode: string | null; schedules: Schedule[]; receipts: Receipt[] };
 
@@ -39,6 +39,15 @@ export function FinanceStudentFeesManager({ students, levels }: { students: Stud
           <p className="text-xs opacity-60">{student.email}</p></div>
         <div className="flex flex-wrap gap-2"><span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold">{student.studyMode === "online" ? "Online student" : student.studyMode === "physical" ? "Physical student" : "Study mode not specified"}</span><span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold">{student.currentLevelCode ? "Assigned level " + student.currentLevelCode : "Level not assigned"}</span></div>
       </div>
+      {student.schedules.length > 1 && (() => {
+        const counts = new Map<string, number>();
+        for (const item of student.schedules) {
+          const key = `${item.levelId ?? "unknown"}:${item.termId ?? "no-term"}`;
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+        const duplicateGroups = [...counts.values()].filter((count) => count > 1).length;
+        return duplicateGroups ? <p role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">This student has {duplicateGroups} level and term combination(s) with multiple fee schedules. Review each existing schedule below and correct the right one before assigning more fees. Payments already recorded remain attached to their schedule.</p> : null;
+      })()}
       {student.schedules.length ? student.schedules.map((schedule) => <FeeScheduleEditor
         key={schedule.id + ":" + schedule.amount + ":" + schedule.paid + ":" + schedule.currency + ":" + schedule.dueDate + ":" + schedule.levelId}
         student={student} students={students} levels={levels} schedule={schedule}
@@ -93,6 +102,7 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
     finally { setBusy(false); }
   }
   return <form onSubmit={save} className="grid gap-3 rounded-xl border border-[var(--border)] bg-white/25 p-3 sm:grid-cols-2 lg:grid-cols-5">
+    {schedule && <p className="font-semibold sm:col-span-2 lg:col-span-5">Edit / rectify this existing fee schedule</p>}
     {schedule && <label className="grid gap-1 text-sm font-semibold sm:col-span-2 lg:col-span-1">Assigned student
       <select className="glass rounded-lg px-3 py-2" value={studentId} onChange={(event) => {
         const nextId = event.target.value;
