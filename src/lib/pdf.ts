@@ -62,19 +62,42 @@ function xmlText(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 }
 
-export async function createDlaDigitalStampJpeg(date: string, logoJpeg: Uint8Array) {
-  const parts = date.trim().split(/\s+/);
-  const stampDate = parts.length >= 3 ? `${parts[0]} ${parts[1].slice(0, 3).toUpperCase()} ${parts[2]}` : date.toUpperCase();
+function stampLabel(date: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) throw new Error("Choose a valid stamp date.");
+  const parsed = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) throw new Error("Choose a valid stamp date.");
+  const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" }).format(parsed).toUpperCase();
+  return `${match[3]} ${month} ${match[1]}`;
+}
+
+function stampColor(value: string | undefined, fallback: string) {
+  return value && /^#[\da-f]{6}$/i.test(value) ? value : fallback;
+}
+
+export function createDlaDigitalStampSvg(date: string, logoJpeg: Uint8Array, colors?: { stampInk?: string; dateInk?: string }) {
+  const stampDate = stampLabel(date);
+  const stampInk = stampColor(colors?.stampInk, "#173f8a");
+  const dateInk = stampColor(colors?.dateInk, "#b3141c");
   const logo = Buffer.from(logoJpeg).toString("base64");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" font-family="Arial,Helvetica,sans-serif" text-anchor="middle">
     <defs><path id="dlaStampTop" d="M 52 300 A 248 248 0 0 1 548 300"/><path id="dlaStampBottom" d="M 31 300 A 269 269 0 0 0 569 300"/></defs>
-    <g fill="none" stroke="#173f8a"><circle cx="300" cy="300" r="292" stroke-width="8"/><circle cx="300" cy="300" r="281" stroke-width="2"/><circle cx="300" cy="300" r="231" stroke-width="3.5"/></g>
-    <g fill="#173f8a" font-weight="700"><text font-size="37"><textPath href="#dlaStampTop" startOffset="50%" textLength="640" lengthAdjust="spacingAndGlyphs">DREAM LANGUAGES UGANDA</textPath></text><text font-size="31"><textPath href="#dlaStampBottom" startOffset="50%" textLength="470" lengthAdjust="spacingAndGlyphs">LEARN. GROW. BELONG</textPath></text><text x="45" y="312" font-size="30">★</text><text x="555" y="312" font-size="30">★</text></g>
+    <g fill="none" stroke="${stampInk}"><circle cx="300" cy="300" r="292" stroke-width="8"/><circle cx="300" cy="300" r="281" stroke-width="2"/><circle cx="300" cy="300" r="231" stroke-width="3.5"/></g>
+    <g fill="${stampInk}" font-weight="700"><text font-size="37"><textPath href="#dlaStampTop" startOffset="50%" textLength="640" lengthAdjust="spacingAndGlyphs">DREAM LANGUAGES UGANDA</textPath></text><text font-size="31"><textPath href="#dlaStampBottom" startOffset="50%" textLength="470" lengthAdjust="spacingAndGlyphs">LEARN. GROW. BELONG</textPath></text><text x="45" y="312" font-size="30">★</text><text x="555" y="312" font-size="30">★</text></g>
     <image href="data:image/jpeg;base64,${logo}" x="205" y="105" width="190" height="138" preserveAspectRatio="xMidYMid meet"/>
-    <rect x="130" y="266" width="340" height="66" rx="7" fill="none" stroke="#b3141c" stroke-width="5"/><text x="300" y="312" fill="#b3141c" font-size="39" font-weight="700" letter-spacing="1.5">${xmlText(stampDate)}</text>
-    <g fill="#173f8a" font-size="17" font-weight="700"><text x="300" y="357" font-style="italic" font-size="18">Lifelong Training For All Ages</text><text x="300" y="382" font-size="16">P.O Box 123526, Kampala-GPO</text><text x="300" y="407" font-size="15">+256 775 566 832 / +256 742 259 976</text><text x="300" y="432" font-size="15">info@dreamlanguagesug.online</text><text x="300" y="457" font-size="15">dreamlanguagesug.online</text></g>
+    <rect x="130" y="266" width="340" height="66" rx="7" fill="none" stroke="${dateInk}" stroke-width="5"/><text x="300" y="312" fill="${dateInk}" font-size="39" font-weight="700" letter-spacing="1.5">${xmlText(stampDate)}</text>
+    <g fill="${stampInk}" font-size="17" font-weight="700"><text x="300" y="357" font-style="italic" font-size="18">Lifelong Training For All Ages</text><text x="300" y="382" font-size="16">P.O Box 123526, Kampala-GPO</text><text x="300" y="407" font-size="15">+256 775 566 832 / +256 742 259 976</text><text x="300" y="432" font-size="15">info@dreamlanguagesug.com</text><text x="300" y="457" font-size="15">www.dreamlanguagesug.com</text><text x="300" y="481" font-size="15">dreamlanguagesug.online</text></g>
   </svg>`;
-  const image = await sharp(Buffer.from(svg)).resize(600, 600).jpeg({ quality: 92 }).toBuffer();
+  return svg;
+}
+
+export async function createDlaDigitalStampPng(date: string, logoJpeg: Uint8Array, colors?: { stampInk?: string; dateInk?: string }) {
+  return new Uint8Array(await sharp(Buffer.from(createDlaDigitalStampSvg(date, logoJpeg, colors))).resize(1200, 1200).png().toBuffer());
+}
+
+export async function createDlaDigitalStampJpeg(date: string, logoJpeg: Uint8Array) {
+  const svg = createDlaDigitalStampSvg(date, logoJpeg);
+  const image = await sharp(Buffer.from(svg)).flatten({ background: "#ffffff" }).resize(600, 600).jpeg({ quality: 92 }).toBuffer();
   if (!getJpegInfo(image)) throw new Error("The DLA digital stamp could not be rendered.");
   return new Uint8Array(image);
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/rbac";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
+import { DocumentStampTool } from "@/components/student-document-stamp-control";
 import type { NavItem } from "@/lib/portal-nav";
 
 const nav: NavItem[] = [
@@ -41,6 +42,7 @@ export default async function AdminReportCardsPage() {
           <Link href="/admin/results" className="btn-glass mt-3 inline-flex px-4 py-2 font-semibold">Review submitted results</Link>
         </GlassCard>
       </div>
+      <div className="mt-8"><DocumentStampTool /></div>
     </PortalShell>
   );
 }

@@ -3,7 +3,7 @@ import { and, asc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import Link from "next/link";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
-import { StudentDocumentStampControl } from "@/components/student-document-stamp-control";
+import { DocumentStampTool, StudentDocumentStampControl } from "@/components/student-document-stamp-control";
 import { db } from "@/db";
 import { departments, users } from "@/db/schema";
 import { requireRole } from "@/lib/rbac";
@@ -50,6 +50,7 @@ export default async function StudentDocumentsPage({ searchParams }: { searchPar
     <PortalShell title="Student Documents" nav={nav}>
       <h1 className="display-font mb-2 text-3xl font-bold">Student IDs and report-card stamps</h1>
       <p id="report-cards" className="mb-5 scroll-mt-4 text-sm opacity-70">Published assessment results form the student report card. Applying the stamp here adds the saved DLA signatory and Uganda date when the student downloads it. Search by name, email or registration number; at most 100 matches are shown.</p>
+      <div className="mb-8"><DocumentStampTool /></div>
       <form id="stamp-controls" method="get" className="mb-5 flex scroll-mt-4 flex-wrap gap-2">
         <input name="q" defaultValue={term} placeholder="Search students" className="glass min-w-0 flex-1 px-4 py-2.5 outline-none" />
         <select name="departmentId" defaultValue={departmentId} className="glass min-w-48 px-3 py-2.5">
