@@ -29,8 +29,10 @@ export default async function AdminDashboard() {
   const user = await requireRole(["super_admin", "admin"]);
   const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const monthWindowStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 11, 1));
-  const [[studentCount], [teacherCount], [applicantCount], [financeCount], depts, monthlyStudentRows, recentActivity] = await Promise.all([
+  const [[studentCount], [onlineStudentCount], [physicalStudentCount], [teacherCount], [applicantCount], [financeCount], depts, monthlyStudentRows, recentActivity] = await Promise.all([
     db.select({ c: count() }).from(users).where(and(eq(users.role, "student"), inArray(users.status, ["active", "registered", "applicant"]))),
+    db.select({ c: count() }).from(users).where(and(eq(users.role, "student"), eq(users.studyMode, "online"), inArray(users.status, ["active", "registered", "applicant"]))),
+    db.select({ c: count() }).from(users).where(and(eq(users.role, "student"), eq(users.studyMode, "physical"), inArray(users.status, ["active", "registered", "applicant"]))),
     db.select({ c: count() }).from(users).where(and(eq(users.role, "teacher"), inArray(users.status, ["active", "registered", "applicant"]))),
     db.select({ c: count() }).from(users).where(and(eq(users.role, "applicant"), inArray(users.status, ["active", "registered", "applicant"]))),
     db.select({ c: count() }).from(users).where(and(eq(users.role, "finance"), inArray(users.status, ["active", "registered", "applicant"]))),
@@ -86,6 +88,14 @@ export default async function AdminDashboard() {
               <span className="text-xs font-semibold opacity-60 uppercase tracking-wider">{s.label}</span>
             </div>
             <div className="text-3xl font-bold" style={{ color: s.color }}>{s.value}</div>
+            {s.label === "Total Students" && <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
+              <Link href="/admin/users?role=student&studyMode=online" className="glass rounded-lg px-3 py-2 text-xs font-semibold hover:opacity-80" aria-label={`${onlineStudentCount.c} online students. View online students`}>
+                Online <span className="ml-1 font-bold">{onlineStudentCount.c}</span>
+              </Link>
+              <Link href="/admin/users?role=student&studyMode=physical" className="glass rounded-lg px-3 py-2 text-xs font-semibold hover:opacity-80" aria-label={`${physicalStudentCount.c} physical students. View physical students`}>
+                Physical <span className="ml-1 font-bold">{physicalStudentCount.c}</span>
+              </Link>
+            </div>}
           </GlassCard>
         ))}
       </div>
