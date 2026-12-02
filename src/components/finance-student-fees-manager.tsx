@@ -78,6 +78,7 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [existingScheduleId, setExistingScheduleId] = useState("");
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const selectedStudent = students.find((item) => item.id === studentId) ?? student;
   const availableLevels = levels.filter((level) => level.departmentId === selectedStudent.departmentId);
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -108,8 +109,7 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
   }
   async function deleteSchedule() {
     if (!schedule) return;
-    const confirmed = window.confirm(`Delete the ${schedule.currency} ${schedule.amount.toLocaleString()} fee schedule for ${student.name}? This can only be deleted because no payment has been recorded against it.`);
-    if (!confirmed) return;
+    setDeleteConfirmOpen(false);
     setBusy(true); setError(""); setNotice("");
     try {
       const response = await fetch("/api/finance/student-fees", {
@@ -128,7 +128,7 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
   return <form id={schedule ? `fee-schedule-${schedule.id}` : undefined} onSubmit={save} className="grid gap-3 rounded-xl border border-[var(--border)] bg-white/25 p-3 sm:grid-cols-2 lg:grid-cols-5">
     {schedule && <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2 lg:col-span-5">
       <p className="font-semibold">Edit assigned fees for this student</p>
-      <button type="button" onClick={() => void deleteSchedule()} disabled={busy || schedule.paid > 0} title={schedule.paid > 0 ? "Schedules with payments cannot be deleted. Edit the amount to correct it." : "Delete this unpaid fee schedule"} className="btn-glass rounded-lg border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-800 disabled:cursor-not-allowed disabled:opacity-50">
+      <button type="button" onClick={() => setDeleteConfirmOpen(true)} disabled={busy || schedule.paid > 0} title={schedule.paid > 0 ? "Schedules with payments cannot be deleted. Edit the amount to correct it." : "Delete this unpaid fee schedule"} className="btn-glass rounded-lg border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-800 disabled:cursor-not-allowed disabled:opacity-50">
         {busy ? "Working…" : "Delete wrongly assigned fees"}
       </button>
     </div>}
@@ -168,6 +168,25 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
           ? `/finance/students?q=${encodeURIComponent(student.registrationNumber || student.name)}#fee-schedule-${existingScheduleId}`
           : `/finance/students?q=${encodeURIComponent(student.registrationNumber || student.name)}#student-${student.id}`}
       >Open the existing fee schedule for {student.name}</Link>}
+    </div>}
+    {deleteConfirmOpen && schedule && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteConfirmOpen(false); }}>
+      <section role="alertdialog" aria-modal="true" aria-labelledby={`delete-fee-title-${schedule.id}`} aria-describedby={`delete-fee-description-${schedule.id}`} className="glass-strong w-full max-w-lg rounded-2xl border border-[var(--border)] p-6 shadow-2xl">
+        <div className="flex items-start gap-4">
+          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-xl font-bold text-red-700">!</span>
+          <div className="min-w-0">
+            <h2 id={`delete-fee-title-${schedule.id}`} className="display-font text-xl font-bold">Delete this fee schedule?</h2>
+            <p id={`delete-fee-description-${schedule.id}`} className="mt-2 text-sm leading-6 opacity-80">
+              This will remove the {schedule.currency} {schedule.amount.toLocaleString()} fee schedule for <strong>{student.name}</strong> ({schedule.levelCode ?? "selected level"}). This action is recorded in the audit log and cannot be undone. No payments are recorded on this schedule.
+            </p>
+          </div>
+        </div>
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
+          <button type="button" autoFocus onClick={() => setDeleteConfirmOpen(false)} className="btn-glass rounded-lg px-4 py-2 font-semibold">Keep schedule</button>
+          <button type="button" onClick={() => void deleteSchedule()} disabled={busy} className="btn-glass rounded-lg border border-red-600/40 bg-red-700 px-4 py-2 font-semibold text-white shadow-md disabled:opacity-60">
+            {busy ? "Deleting…" : "Delete fee schedule"}
+          </button>
+        </div>
+      </section>
     </div>}
   </form>;
 }
