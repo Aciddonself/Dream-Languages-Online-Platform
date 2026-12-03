@@ -13,7 +13,11 @@ const messageSchema = z.object({
 });
 
 async function canOpenRoom(userId: string, role: string, roomId: string) {
-  if (role === "super_admin") return true;
+  if (role === "super_admin" || role === "admin") return true;
+  if (role === "guest") {
+    const [room] = await db.select({ id: discussionRooms.id }).from(discussionRooms).where(and(eq(discussionRooms.id, roomId), eq(discussionRooms.visibility, "public"), eq(discussionRooms.status, "open"))).limit(1);
+    return Boolean(room);
+  }
   const [member] = await db.select({ roomId: roomMembers.roomId }).from(roomMembers).where(and(
     eq(roomMembers.roomId, roomId),
     eq(roomMembers.userId, userId),

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { classes, departments, enrolments, levels } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg } from "@/lib/pdf";
+import { createDlaDigitalStampJpeg, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg } from "@/lib/pdf";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -34,6 +34,7 @@ export async function GET() {
     year: "numeric",
     timeZone: "Africa/Kampala",
   }).format(user.documentStampedAt);
+  const logoJpeg = await readDlaLogoJpeg();
   const pdf = createTextPdf("Dream Languages Uganda Student Identity Card", [
     "DREAM LANGUAGES AND ADULT LITERACY UGANDA LIMITED",
     "",
@@ -47,10 +48,11 @@ export async function GET() {
     "This digital identity card is issued to the registered student named above.",
     "The current DLA logo, passport photo and official staff stamp are included.",
   ], portrait, {
-    stamperName: user.documentStamperName,
+    stamperName: user.documentStamperName.replace(/\s+Taban\s*$/i, ""),
     stamperTitle: user.documentStamperTitle,
     date,
-    logoJpeg: await readDlaLogoJpeg(),
+    logoJpeg,
+    sealJpeg: await createDlaDigitalStampJpeg(date, logoJpeg),
   });
   return new Response(pdf, {
     headers: {

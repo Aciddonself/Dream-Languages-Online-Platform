@@ -1,4 +1,4 @@
-﻿export type NavItem = { href: string; label: string; icon?: string; group?: string };
+export type NavItem = { href: string; label: string; icon?: string; group?: string };
 
 type Entry = [slug: string, label: string, icon: string];
 
@@ -6,7 +6,7 @@ function build(base: string, groups: Record<string, Entry[]>, overviewHref = bas
   const items: NavItem[] = [];
   for (const [group, entries] of Object.entries(groups)) {
     for (const [slug, label, icon] of entries) {
-      items.push({ href: slug === "" ? overviewHref : `${base}/${slug}`, label, icon, group });
+      items.push({ href: slug.startsWith("/") ? slug : slug === "" ? overviewHref : `${base}/${slug}`, label, icon, group });
     }
   }
   return items;
@@ -16,8 +16,8 @@ const admin = build("/admin", {
   Dashboards: [
     ["", "Overview (KPIs)", "🏠"],
     ["dashboard-academics", "Academics", "🎓"],
-    ["dashboard-finance", "Finance", "💰"],
-    ["dashboard-attendance", "Attendance", "✅"],
+    ["/admin/finance", "Finance dashboard", "💰"],
+    ["/admin/attendance", "Attendance dashboard", "✅"],
     ["dashboard-safety", "Safety", "🛡️"],
   ],
   Apps: [
@@ -25,6 +25,7 @@ const admin = build("/admin", {
     ["chat", "Chat and Community", "💬"],
     ["inbox", "Inbox", "📥"],
     ["notifications", "Notifications", "🔔"],
+    ["activity", "School activity", "📡"],
   ],
   People: [
     ["applications", "Applications", "📋"],
@@ -44,16 +45,21 @@ const admin = build("/admin", {
     ["classes", "Classes", "🏫"],
     ["timetable", "Timetable", "⏱️"],
     ["live-classes", "Live Classes", "🎥"],
-    ["attendance", "Attendance", "✅"],
+    ["/admin/attendance", "Attendance records", "✅"],
     ["exams", "Exams and Tests", "📝"],
-    ["results", "Results", "📊"],
+    ["results", "Review and publish results", "📊"],
+    ["report-cards", "Report card template", "🧾"],
+    ["users?role=student#official-documents", "Digital stamp", "🪪"],
+    ["report-cards#stamp-documents", "Stamp memos and reports", "📑"],
     ["resits", "Resit and Re-mark requests", "🔁"],
     ["certificates", "Certificates", "🏅"],
     ["materials", "Learning materials library", "📄"],
   ],
   Finance: [
-    ["fee-structures", "Fee structures", "🏷️"],
-    ["payments", "Payments", "💳"],
+    ["weekly-cashbook", "Weekly cashbook", "🧾"],
+    ["student-fees", "Student fees by language", "🧮"],
+    ["/finance/students", "Students by language", "👥"],
+    ["/finance/payments", "Record a payment", "💳"],
     ["holds", "Holds", "⏸️"],
     ["receipts", "Receipts", "🧾"],
     ["refunds", "Refunds", "↩️"],
@@ -93,6 +99,7 @@ const admin = build("/admin", {
     ["muted-users", "Muted / banned users", "🔇"],
   ],
   System: [
+    ["analytics", "Website analytics and ads", "📊"],
     ["reports", "Reports and Analytics", "📈"],
     ["father-dla", "Father-DLA monitoring", "🤖"],
     ["audit-log", "Audit log", "🕵️"],
@@ -119,7 +126,8 @@ const hoc = build("/hoc", {
     ["attendance", "Attendance (all)", "✅"],
     ["exams", "Exams approval queue", "📝"],
     ["results", "Results approval and publishing", "📊"],
-    ["student-documents", "Student IDs and document stamps", "🪪"],
+    ["student-documents#report-cards", "Report card template", "🧾"],
+    ["student-documents#stamp-documents", "Stamp memos and reports", "📑"],
     ["holidays", "Holiday approvals", "🌴"],
     ["resits", "Resit / Re-mark requests", "🔁"],
     ["dead-semester", "Dead-semester recommendations", "⏳"],
@@ -144,12 +152,13 @@ const teacher = build("/teacher", {
   ],
   Teaching: [
     ["classes", "My Classes", "📚"],
+    ["assignments", "Assignments", "🗂️"],
     ["live", "Live Class (Start / Join)", "🎥"],
     ["attendance", "Attendance", "✅"],
     ["materials", "Materials", "📄"],
-    ["assignments", "Assignments (Kanban)", "🗂️"],
     ["exams", "Tests and Exams", "📝"],
     ["results", "Results", "📊"],
+    ["exams#report-cards", "Report card template", "🧾"],
     ["gradebook", "Gradebook", "📒"],
     ["resits", "Resit / Re-mark requests", "🔁"],
   ],
@@ -167,7 +176,7 @@ const finance = build("/finance", {
     ["notifications", "Notifications", "🔔"],
   ],
   Finance: [
-    ["fee-structures", "Fee structures", "🏷️"],
+    ["/finance/students", "Students by language", "👥"],
     ["verification", "Payment verification queue", "🔍"],
     ["payments", "Record payment", "💳"],
     ["receipts", "Receipts", "🧾"],

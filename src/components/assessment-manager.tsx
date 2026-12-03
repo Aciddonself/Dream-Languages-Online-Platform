@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { GlassButton, GlassInput } from "@/components/ui/glass";
+import { ExamQuestionEditor } from "@/components/exam-question-editor";
 
 type ClassOption = { id: string; name: string };
 type ExamOption = { id: string; title: string; assessmentType: string; classId: string | null };
@@ -60,7 +61,7 @@ export function AssessmentManager({
     }
   }
 
-  async function publishResult(event: FormEvent<HTMLFormElement>) {
+  async function submitResult(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     setError("");
@@ -77,24 +78,18 @@ export function AssessmentManager({
           score: Number(data.get("score")),
           grade: data.get("grade"),
           comments: data.get("comments"),
-          specialCase: data.get("specialCase") === "on",
-          specialCaseReason: data.get("specialCaseReason"),
         }),
       });
       const result = await response.json();
       if (!response.ok) {
-        setError(typeof result.error === "string" ? result.error : "Could not publish result.");
+        setError(typeof result.error === "string" ? result.error : "Could not submit result for review.");
         return;
       }
-      setMessage(result.promotionStatus === "promoted"
-        ? `Result published. Student promoted to the next level. ${result.promotionReason}`
-        : result.promotionStatus
-          ? `Result published. Promotion status: ${result.promotionStatus}. ${result.promotionReason ?? ""}`
-          : "Result published.");
+      setMessage("Result submitted to the admin and HOD review queue. It will appear in the student portal after approval and publishing.");
       form.reset();
       router.refresh();
     } catch {
-      setError("Unable to publish the result. Check your connection.");
+      setError("Unable to submit the result for review. Check your connection.");
     } finally {
       setBusy(false);
     }
@@ -153,9 +148,11 @@ export function AssessmentManager({
         <GlassButton type="submit" disabled={busy || !classes.length}>{busy ? "Saving..." : "Create and publish assessment"}</GlassButton>
       </form>
 
+      <ExamQuestionEditor exams={exams} />
+
       <div className="border-t border-white/10 pt-5">
-        <h3 className="font-semibold mb-3">Publish assessment result</h3>
-        <form className="grid gap-3 md:grid-cols-2" onSubmit={publishResult}>
+        <h3 className="font-semibold mb-3">Submit assessment result for review</h3>
+        <form className="grid gap-3 md:grid-cols-2" onSubmit={submitResult}>
           <select className="glass w-full px-4 py-2.5" name="examId" defaultValue="" required>
             <option value="">Select assessment</option>
             {exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.title} ({exam.assessmentType.replaceAll("_", " ")})</option>)}
@@ -167,13 +164,7 @@ export function AssessmentManager({
           <GlassInput name="score" type="number" min={0} max={100} placeholder="Score (%)" required />
           <GlassInput name="grade" placeholder="Grade (optional)" maxLength={8} />
           <GlassInput name="comments" placeholder="Teacher comments (optional)" maxLength={2000} />
-          {canReviewPromotion && (
-            <>
-              <label className="flex items-center gap-2 text-sm"><input name="specialCase" type="checkbox" /> Record a promotion exception</label>
-              <GlassInput name="specialCaseReason" placeholder="Required reason for exception" maxLength={1000} />
-            </>
-          )}
-          <GlassButton type="submit" disabled={busy || !exams.length || !students.length}>{busy ? "Publishing..." : "Publish result"}</GlassButton>
+          <GlassButton type="submit" disabled={busy || !exams.length || !students.length}>{busy ? "Submitting..." : "Submit for admin/HOD review"}</GlassButton>
         </form>
       </div>
 
