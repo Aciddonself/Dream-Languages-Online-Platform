@@ -104,10 +104,12 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
     ? await db.select({ studentId: enrolments.studentId, classId: enrolments.classId })
       .from(enrolments).innerJoin(classes, eq(enrolments.classId, classes.id))
       .where(and(inArray(enrolments.studentId, studentIds), eq(enrolments.status, "active"), isNull(classes.deletedAt)))
+      .orderBy(asc(enrolments.enrolledAt), asc(enrolments.id))
     : [];
-  const classByStudent = new Map<string, string>(
-    studentEnrollments.map((enrollment) => [enrollment.studentId, enrollment.classId]),
-  );
+  const classByStudent = new Map<string, string>();
+  for (const enrollment of studentEnrollments) {
+    if (!classByStudent.has(enrollment.studentId)) classByStudent.set(enrollment.studentId, enrollment.classId);
+  }
   return (
     <PortalShell title="User Management" nav={nav}>
       <h1 className="display-font text-2xl font-bold mb-4">User accounts</h1>

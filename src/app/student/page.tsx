@@ -22,7 +22,7 @@ import {
   results,
   timetableSessions,
 } from "@/db/schema";
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { calculateAttendancePercent } from "@/lib/attendance";
 import { getStudentFinanceAccess } from "@/lib/student-finance-access";
 import Link from "next/link";
@@ -61,7 +61,8 @@ export default async function StudentDashboard() {
     .innerJoin(classes, eq(enrolments.classId, classes.id))
     .leftJoin(departments, eq(classes.departmentId, departments.id))
     .leftJoin(levels, eq(classes.levelId, levels.id))
-    .where(and(eq(enrolments.studentId, user.id), eq(enrolments.status, "active"), isNull(classes.deletedAt)));
+    .where(and(eq(enrolments.studentId, user.id), eq(enrolments.status, "active"), isNull(classes.deletedAt)))
+    .orderBy(asc(enrolments.enrolledAt), asc(enrolments.id));
   const enrollment = studentEnrollments[0];
   const enrolledClassIds: string[] = Array.from(new Set<string>(studentEnrollments.map((item) => item.classId)));
   const enrolledLanguageIds: string[] = Array.from(new Set<string>(studentEnrollments.map((item) => item.departmentId).filter((id): id is string => Boolean(id))));

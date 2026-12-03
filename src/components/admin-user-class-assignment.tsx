@@ -109,11 +109,12 @@ export function AdminUserClassAssignment({
         onClick={() => void save()}
         disabled={saving || (role === "teacher"
           ? !selectedDepartment
-          : !selectedClass || selectedClass === assignedClassId)}
+          : !selectedClass)}
         className="glass w-fit rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-45"
       >
-        {saving ? "Saving…" : role === "teacher" ? "Save teaching assignment" : "Save class"}
+        {saving ? "Saving…" : role === "teacher" ? "Save teaching assignment" : "Save class / level"}
       </button>
+      {role === "student" && <span className="max-w-64 text-xs opacity-70">Saving confirms this student’s class and reconciles duplicate active enrollments so the portal and admin show the same level.</span>}
       {message && <span role="status" className="max-w-64 text-xs opacity-75">{message}</span>}
     </div>
   );
