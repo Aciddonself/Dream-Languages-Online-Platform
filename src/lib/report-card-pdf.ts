@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { createDlaDigitalStampSvg } from "@/lib/pdf";
+import { DLA_STAMP_FONT } from "@/lib/dla-stamp-font";
 
 export type ReportCardAssessment = {
   title: string;
@@ -43,13 +44,48 @@ const PALE_BLUE = "#e4eefb";
 const BODY = "#172438";
 const MUTED = "#526176";
 
-function xml(value: string) {
+function normalizedText(value: string) {
   return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’‘]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/…/g, "...");
+}
+
+function glyphAdvance(char: string) {
+  return DLA_STAMP_FONT.glyphs[char as keyof typeof DLA_STAMP_FONT.glyphs]?.advance ?? DLA_STAMP_FONT.glyphs["?"].advance;
+}
+
+function vectorTextWidth(value: string, size: number) {
+  const normalized = normalizedText(value);
+  const scale = size / DLA_STAMP_FONT.capHeight;
+  const tracking = Math.min(18, size * 0.45);
+  const total = [...normalized].reduce((sum, char) => sum + glyphAdvance(char), 0) + Math.max(0, normalized.length - 1) * tracking;
+  return total * scale;
+}
+
+function wrapToWidth(value: string, maxWidth: number, size: number, maxLines: number) {
+  const words = normalizedText(tidy(value)).split(/\s+/);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (current && vectorTextWidth(next, size) > maxWidth) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length <= maxLines) return lines;
+  const visible = lines.slice(0, maxLines);
+  let last = `${visible[maxLines - 1]} ${lines.slice(maxLines).join(" ")}`.trim();
+  while (last && vectorTextWidth(`${last}...`, size) > maxWidth) last = last.slice(0, -1).trimEnd();
+  visible[maxLines - 1] = last ? `${last}...` : "...";
+  return visible;
 }
 
 function tidy(value: string | null | undefined, fallback = "Not recorded") {
@@ -61,28 +97,6 @@ function limit(value: string, max: number) {
   return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value;
 }
 
-function wrap(value: string, maxChars: number, maxLines: number) {
-  const words = tidy(value).split(/\s+/);
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word;
-    if (next.length > maxChars && current) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = next;
-    }
-  }
-  if (current) lines.push(current);
-  if (lines.length > maxLines) {
-    const visible = lines.slice(0, maxLines);
-    visible[maxLines - 1] = limit(`${visible[maxLines - 1]} ${lines.slice(maxLines).join(" ")}`, maxChars);
-    return visible;
-  }
-  return lines;
-}
-
 function text(
   content: string,
   x: number,
@@ -92,7 +106,23 @@ function text(
   weight = 400,
   anchor: "start" | "middle" | "end" = "start",
 ) {
-  return `<text x="${x}" y="${y}" fill="${color}" font-family="Arial, Helvetica, sans-serif" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${xml(content)}</text>`;
+  const normalized = normalizedText(content);
+  const chars = [...normalized];
+  const scale = size / DLA_STAMP_FONT.capHeight;
+  const tracking = Math.min(18, size * 0.45);
+  const advances = chars.map(glyphAdvance);
+  const total = advances.reduce((sum, advance) => sum + advance, 0) + Math.max(0, chars.length - 1) * tracking;
+  let cursor = anchor === "middle" ? -total / 2 : anchor === "end" ? -total : 0;
+  const stroke = weight >= 600 ? ` stroke="${color}" stroke-width="${(DLA_STAMP_FONT.unitsPerEm * 0.035).toFixed(2)}" stroke-linejoin="round"` : "";
+  return chars.map((char, index) => {
+    const advance = advances[index];
+    const glyph = DLA_STAMP_FONT.glyphs[char as keyof typeof DLA_STAMP_FONT.glyphs] ?? DLA_STAMP_FONT.glyphs["?"];
+    const result = glyph.path
+      ? `<path d="${glyph.path}" fill="${color}"${stroke} transform="translate(${(x + (cursor + advance / 2) * scale).toFixed(3)} ${y.toFixed(3)}) scale(${scale.toFixed(6)} -${scale.toFixed(6)}) translate(${(-advance / 2).toFixed(3)} 0)"/>`
+      : "";
+    cursor += advance + tracking;
+    return result;
+  }).join("");
 }
 
 function textLines(lines: string[], x: number, y: number, size: number, lineHeight: number, color = BODY, weight = 400) {
@@ -147,23 +177,24 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
   ].join("");
   const academicBottom = overallY + 25;
   const sectionsY = Math.max(447, academicBottom + 10);
-  const finalY = sectionsY + 139;
-  const gradingY = finalY + 49;
-  const signatureY = gradingY + 72;
-  const strengthsLines = wrap(tidy(data.strengths), 43, 1);
-  const improvementLines = wrap(tidy(data.areasForImprovement), 37, 1);
-  const commentRecommendation = wrap(tidy(data.recommendation), 43, 2);
+  const finalY = sectionsY + 159;
+  const gradingY = finalY + 45;
+  const signatureY = gradingY + 68;
+  const commentWidth = 245;
+  const commentSize = 7.2;
+  const strengthsLines = wrapToWidth(tidy(data.strengths), commentWidth, commentSize, 2);
+  const improvementLines = wrapToWidth(tidy(data.areasForImprovement), commentWidth, commentSize, 2);
+  const commentRecommendation = wrapToWidth(tidy(data.recommendation), commentWidth, commentSize, 2);
   const commentsSvg = [
     text("Teacher’s Comments", 287, sectionsY + 17, 10.2, "#ffffff", 700),
-    text("Strengths:", 284, sectionsY + 37, 8.4, NAVY, 700),
-    textLines(strengthsLines, 364, sectionsY + 37, 7.5, 9, BODY),
-    `<line x1="284" y1="${sectionsY + 53}" x2="529" y2="${sectionsY + 53}" stroke="#8191a8" stroke-width="0.55"/>`,
-    text("Areas for Improvement:", 284, sectionsY + 72, 8.4, NAVY, 700),
-    textLines(improvementLines, 284, sectionsY + 83, 7.2, 9, BODY),
-    `<line x1="284" y1="${sectionsY + 88}" x2="529" y2="${sectionsY + 88}" stroke="#8191a8" stroke-width="0.55"/>`,
-    text("Recommendation:", 284, sectionsY + 107, 8.4, NAVY, 700),
-    textLines(commentRecommendation, 284, sectionsY + 122, 7.4, 9, BODY),
-    `<line x1="284" y1="${sectionsY + 133}" x2="529" y2="${sectionsY + 133}" stroke="#8191a8" stroke-width="0.55"/>`,
+    text("Strengths", 284, sectionsY + 37, 8.2, NAVY, 700),
+    textLines(strengthsLines, 284, sectionsY + 50, commentSize, 8.5, BODY),
+    `<line x1="284" y1="${sectionsY + 66}" x2="529" y2="${sectionsY + 66}" stroke="#8191a8" stroke-width="0.55"/>`,
+    text("Areas for improvement", 284, sectionsY + 81, 8.2, NAVY, 700),
+    textLines(improvementLines, 284, sectionsY + 94, commentSize, 8.5, BODY),
+    `<line x1="284" y1="${sectionsY + 110}" x2="529" y2="${sectionsY + 110}" stroke="#8191a8" stroke-width="0.55"/>`,
+    text("Recommendation", 284, sectionsY + 125, 8.2, NAVY, 700),
+    textLines(commentRecommendation, 284, sectionsY + 138, commentSize, 8.5, BODY),
   ].join("");
   const gradingHeaders = ["90-100", "80-89", "70-79", "60-69", "0-59"];
   const gradingLabels = ["Very Good", "Good", "Satisfactory", "Pass", "Fail"];
@@ -224,7 +255,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     <rect x="51" y="326" width="493" height="${academicBottom - 326}" rx="5" fill="none" stroke="${NAVY}" stroke-width="0.9"/>
     <line x1="389" y1="304" x2="389" y2="${academicBottom}" stroke="${NAVY}" stroke-width="0.55"/>
     <line x1="454" y1="304" x2="454" y2="${academicBottom}" stroke="${NAVY}" stroke-width="0.55"/>
-    <rect x="51" y="${sectionsY}" width="210" height="138" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
+    <rect x="51" y="${sectionsY}" width="210" height="158" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
     <path d="M58 ${sectionsY}h196a7 7 0 0 1 7 7v15h-210v-15a7 7 0 0 1 7-7z" fill="${NAVY}"/>
     ${text("Attendance Summary", 62, sectionsY + 17, 9.4, "#ffffff", 700)}
     ${text("Total Classes:", 62, sectionsY + 43, 8.5)}
@@ -238,7 +269,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     <line x1="51" y1="${sectionsY + 98}" x2="261" y2="${sectionsY + 98}" stroke="${NAVY}" stroke-width="0.5"/>
     ${text("Attendance Rate:", 62, sectionsY + 119, 8.5)}
     ${text(`${data.attendance.rate}%`, 250, sectionsY + 119, 8.5, BODY, 600, "end")}
-    <rect x="271" y="${sectionsY}" width="273" height="138" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
+    <rect x="271" y="${sectionsY}" width="273" height="158" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
     <path d="M278 ${sectionsY}h259a7 7 0 0 1 7 7v15h-273v-15a7 7 0 0 1 7-7z" fill="${NAVY}"/>
     ${commentsSvg}
     <rect x="51" y="${finalY}" width="493" height="35" rx="8" fill="${PALE_BLUE}"/>
