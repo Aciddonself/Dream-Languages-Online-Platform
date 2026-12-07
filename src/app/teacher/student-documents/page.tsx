@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { requireRole } from "@/lib/rbac";
 
 export default async function TeacherStudentDocumentsPage() {
-  redirect("/teacher/exams#report-cards");
+  await requireRole(["teacher"]);
+  redirect("/teacher/report-cards");
 }

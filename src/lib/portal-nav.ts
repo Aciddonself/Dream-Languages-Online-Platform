@@ -157,6 +157,7 @@ const teacher = build("/teacher", {
     ["attendance", "Attendance", "✅"],
     ["materials", "Materials", "📄"],
     ["exams", "Tests and Exams", "📝"],
+    ["report-cards", "Compute Report Cards", "📄"],
     ["results", "Results", "📊"],
     ["exams#report-cards", "Report card template", "🧾"],
     ["gradebook", "Gradebook", "📒"],

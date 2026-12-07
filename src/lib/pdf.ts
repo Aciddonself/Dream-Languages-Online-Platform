@@ -58,6 +58,22 @@ export async function readDlaLogoJpeg() {
   return new Uint8Array(logo);
 }
 
+export async function readReportCardLogoJpeg() {
+  const logo = await sharp(path.join(process.cwd(), "public", "report-card-logo.png"))
+    .flatten({ background: "#000000" })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+  if (!getJpegInfo(logo)) throw new Error("The report-card logo could not be prepared for the PDF.");
+  return new Uint8Array(logo);
+}
+
+export async function readReportCardWatermarkPng() {
+  const watermark = await sharp(path.join(process.cwd(), "public", "report-card-watermark.png"))
+    .png()
+    .toBuffer();
+  return new Uint8Array(watermark);
+}
+
 function xmlText(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 }
@@ -86,7 +102,7 @@ export function createDlaDigitalStampSvg(date: string, logoJpeg: Uint8Array, col
     <g fill="${stampInk}" font-weight="700"><text font-size="37"><textPath href="#dlaStampTop" startOffset="50%" textLength="640" lengthAdjust="spacingAndGlyphs">DREAM LANGUAGES UGANDA</textPath></text><text font-size="31"><textPath href="#dlaStampBottom" startOffset="50%" textLength="470" lengthAdjust="spacingAndGlyphs">LEARN. GROW. BELONG</textPath></text><text x="45" y="312" font-size="30">★</text><text x="555" y="312" font-size="30">★</text></g>
     <image href="data:image/jpeg;base64,${logo}" x="205" y="105" width="190" height="138" preserveAspectRatio="xMidYMid meet"/>
     <rect x="130" y="266" width="340" height="66" rx="7" fill="none" stroke="${dateInk}" stroke-width="5"/><text x="300" y="312" fill="${dateInk}" font-size="39" font-weight="700" letter-spacing="1.5">${xmlText(stampDate)}</text>
-    <g fill="${stampInk}" font-size="17" font-weight="700"><text x="300" y="357" font-style="italic" font-size="18">Lifelong Training For All Ages</text><text x="300" y="382" font-size="16">P.O Box 123526, Kampala-GPO</text><text x="300" y="407" font-size="15">+256 775 566 832 / +256 742 259 976</text><text x="300" y="432" font-size="15">info@dreamlanguagesug.com</text><text x="300" y="457" font-size="15">www.dreamlanguagesug.com</text><text x="300" y="481" font-size="15">dreamlanguagesug.online</text></g>
+    <g fill="${stampInk}" font-weight="700"><text x="300" y="357" font-style="italic" font-size="17">Lifelong Training For All Ages</text><text x="300" y="381" font-size="15">P.O Box 123526, Kampala-GPO</text><text x="300" y="404" font-size="14">+256 775 566 832 / +256 742 259 976</text><text x="300" y="427" font-size="14">info@dreamlanguagesug.com</text><text x="300" y="450" font-size="14">info@dreamlanguagesug.online</text><text x="300" y="473" font-size="14">www.dreamlanguagesug.com</text><text x="300" y="496" font-size="14">https://dreamlanguagesug.online</text></g>
   </svg>`;
   return svg;
 }
