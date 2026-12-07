@@ -1,7 +1,7 @@
 import path from "node:path";
-import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { readStudentPhoto } from "@/lib/student-photos";
+import { DLA_STAMP_FONT } from "@/lib/dla-stamp-font";
 
 function pdfText(value: string) {
   return value
@@ -75,10 +75,6 @@ export async function readReportCardWatermarkPng() {
   return new Uint8Array(watermark);
 }
 
-function xmlText(value: string) {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
-}
-
 function stampLabel(date: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) throw new Error("Choose a valid stamp date.");
@@ -92,25 +88,49 @@ function stampColor(value: string | undefined, fallback: string) {
   return value && /^#[\da-f]{6}$/i.test(value) ? value : fallback;
 }
 
-let dlaStampFontBase64: string | undefined;
+function stampGlyph(char: string, fill: string, x: number, y: number, scale: number, rotation = 0) {
+  const glyph = DLA_STAMP_FONT.glyphs[char as keyof typeof DLA_STAMP_FONT.glyphs] ?? DLA_STAMP_FONT.glyphs["."];
+  if (!glyph.path) return "";
+  const transform = `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rotation.toFixed(2)}) scale(${scale.toFixed(5)} -${scale.toFixed(5)})`;
+  const d = glyph.path;
+  const strokeWidth = (DLA_STAMP_FONT.unitsPerEm * 0.025).toFixed(2);
+  return `<path d="${d}" fill="${fill}" stroke="${fill}" stroke-width="${strokeWidth}" stroke-linejoin="round" transform="${transform}"/>`;
+}
 
-function stampFontBase64() {
-  if (!dlaStampFontBase64) {
-    dlaStampFontBase64 = readFileSync(path.join(process.cwd(), "public", "fonts", "dla-stamp.ttf")).toString("base64");
-  }
-  return dlaStampFontBase64;
+function stampText(value: string, centerX: number, baselineY: number, size: number, fill: string) {
+  const chars = [...value.toUpperCase()];
+  const scale = size / DLA_STAMP_FONT.capHeight;
+  const advances = chars.map((char) => DLA_STAMP_FONT.glyphs[char as keyof typeof DLA_STAMP_FONT.glyphs]?.advance ?? DLA_STAMP_FONT.glyphs[" "].advance);
+  const tracking = DLA_STAMP_FONT.unitsPerEm * 0.035;
+  const total = advances.reduce((sum, advance) => sum + advance, 0) + Math.max(0, chars.length - 1) * tracking;
+  let cursor = -total / 2;
+  return chars.map((char, index) => {
+    const advance = advances[index];
+    const output = stampGlyph(char, fill, centerX + (cursor + advance / 2) * scale, baselineY, scale);
+    cursor += advance + tracking;
+    return output;
+  }).join("");
 }
 
 function stampArcText(value: string, radius: number, startDegrees: number, endDegrees: number, size: number, fill: string, bottom = false) {
-  const chars = [...value];
-  const span = endDegrees - startDegrees;
+  const chars = [...value.toUpperCase()];
+  const scale = size / DLA_STAMP_FONT.capHeight;
+  const advances = chars.map((char) => DLA_STAMP_FONT.glyphs[char as keyof typeof DLA_STAMP_FONT.glyphs]?.advance ?? DLA_STAMP_FONT.glyphs[" "].advance);
+  const tracking = DLA_STAMP_FONT.unitsPerEm * 0.045;
+  const total = advances.reduce((sum, advance) => sum + advance, 0) + Math.max(0, chars.length - 1) * tracking;
+  let distance = -total / 2;
+  const centerDegrees = (startDegrees + endDegrees) / 2;
   return chars.map((char, index) => {
-    const angle = startDegrees + (chars.length === 1 ? span / 2 : span * index / (chars.length - 1));
+    const advance = advances[index];
+    const offset = distance + advance / 2;
+    const angle = centerDegrees + (bottom ? -offset : offset) * scale / radius * 180 / Math.PI;
     const radians = angle * Math.PI / 180;
     const x = 300 + radius * Math.cos(radians);
     const y = 300 + radius * Math.sin(radians);
     const rotation = bottom ? angle - 90 : angle + 90;
-    return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" transform="rotate(${rotation.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})" fill="${fill}" font-family="DlaStamp,Arial,sans-serif" font-size="${size}" font-weight="700" text-anchor="middle">${xmlText(char === " " ? " " : char)}</text>`;
+    const glyph = stampGlyph(char, fill, x, y, scale, rotation);
+    distance += advance + tracking;
+    return glyph;
   }).join("");
 }
 
@@ -119,14 +139,20 @@ export function createDlaDigitalStampSvg(date: string, logoJpeg: Uint8Array, col
   const stampInk = stampColor(colors?.stampInk, "#173f8a");
   const dateInk = stampColor(colors?.dateInk, "#b3141c");
   const logo = Buffer.from(logoJpeg).toString("base64");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" font-family="DlaStamp,Arial,sans-serif" text-anchor="middle">
-    <defs><style>@font-face{font-family:'DlaStamp';src:url(data:font/ttf;base64,${stampFontBase64()}) format('truetype');font-weight:100 900;font-style:normal}</style></defs>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
     <g fill="none" stroke="${stampInk}"><circle cx="300" cy="300" r="292" stroke-width="8"/><circle cx="300" cy="300" r="281" stroke-width="2"/><circle cx="300" cy="300" r="231" stroke-width="3.5"/></g>
-    <g>${stampArcText("DREAM LANGUAGES UGANDA", 248, 204, 336, 29, stampInk)}${stampArcText("LEARN. GROW. BELONG", 265, 156, 24, 27, stampInk, true)}</g>
-    <g fill="${stampInk}" font-weight="700"><text x="45" y="312" font-size="30">★</text><text x="555" y="312" font-size="30">★</text></g>
+    <g>${stampArcText("DREAM LANGUAGES UGANDA", 254, 204, 336, 21, stampInk)}${stampArcText("LEARN. GROW. BELONG", 254, 156, 24, 17, stampInk, true)}</g>
+    <path d="M45 295l5 11 12 1-9 8 3 12-11-7-10 7 3-12-9-8 12-1zM555 295l5 11 12 1-9 8 3 12-11-7-10 7 3-12-9-8 12-1z" fill="${stampInk}"/>
     <image href="data:image/jpeg;base64,${logo}" x="205" y="105" width="190" height="138" preserveAspectRatio="xMidYMid meet"/>
-    <rect x="130" y="266" width="340" height="66" rx="7" fill="none" stroke="${dateInk}" stroke-width="5"/><text x="300" y="312" fill="${dateInk}" font-size="39" font-weight="700" letter-spacing="1.5">${xmlText(stampDate)}</text>
-    <g fill="${stampInk}" font-weight="700"><text x="300" y="357" font-style="italic" font-size="17">Lifelong Training For All Ages</text><text x="300" y="381" font-size="15">P.O Box 123526, Kampala-GPO</text><text x="300" y="404" font-size="14">+256 775 566 832 / +256 742 259 976</text><text x="300" y="427" font-size="14">info@dreamlanguagesug.com</text><text x="300" y="450" font-size="14">info@dreamlanguagesug.online</text><text x="300" y="473" font-size="14">www.dreamlanguagesug.com</text><text x="300" y="496" font-size="14">https://dreamlanguagesug.online</text></g>
+    <rect x="130" y="266" width="340" height="66" rx="7" fill="none" stroke="${dateInk}" stroke-width="5"/>
+    ${stampText(stampDate, 300, 318, 33, dateInk)}
+    ${stampText("Lifelong Training For All Ages", 300, 355, 15, stampInk)}
+    ${stampText("P.O Box 123526, Kampala-GPO", 300, 376, 12, stampInk)}
+    ${stampText("+256 775 566 832 / +256 742 259 976", 300, 397, 10, stampInk)}
+    ${stampText("info@dreamlanguagesug.com", 300, 417, 10, stampInk)}
+    ${stampText("info@dreamlanguagesug.online", 300, 437, 10, stampInk)}
+    ${stampText("www.dreamlanguagesug.com", 300, 457, 10, stampInk)}
+    ${stampText("https://dreamlanguagesug.online", 300, 477, 10, stampInk)}
   </svg>`;
   return svg;
 }
