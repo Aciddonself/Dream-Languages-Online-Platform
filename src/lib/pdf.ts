@@ -1,4 +1,5 @@
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { readStudentPhoto } from "@/lib/student-photos";
 
@@ -60,7 +61,7 @@ export async function readDlaLogoJpeg() {
 
 export async function readReportCardLogoJpeg() {
   const logo = await sharp(path.join(process.cwd(), "public", "report-card-logo.png"))
-    .flatten({ background: "#000000" })
+    .flatten({ background: "#ffffff" })
     .jpeg({ quality: 92 })
     .toBuffer();
   if (!getJpegInfo(logo)) throw new Error("The report-card logo could not be prepared for the PDF.");
@@ -91,15 +92,38 @@ function stampColor(value: string | undefined, fallback: string) {
   return value && /^#[\da-f]{6}$/i.test(value) ? value : fallback;
 }
 
+let dlaStampFontBase64: string | undefined;
+
+function stampFontBase64() {
+  if (!dlaStampFontBase64) {
+    dlaStampFontBase64 = readFileSync(path.join(process.cwd(), "public", "fonts", "dla-stamp.ttf")).toString("base64");
+  }
+  return dlaStampFontBase64;
+}
+
+function stampArcText(value: string, radius: number, startDegrees: number, endDegrees: number, size: number, fill: string, bottom = false) {
+  const chars = [...value];
+  const span = endDegrees - startDegrees;
+  return chars.map((char, index) => {
+    const angle = startDegrees + (chars.length === 1 ? span / 2 : span * index / (chars.length - 1));
+    const radians = angle * Math.PI / 180;
+    const x = 300 + radius * Math.cos(radians);
+    const y = 300 + radius * Math.sin(radians);
+    const rotation = bottom ? angle - 90 : angle + 90;
+    return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" transform="rotate(${rotation.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})" fill="${fill}" font-family="DlaStamp,Arial,sans-serif" font-size="${size}" font-weight="700" text-anchor="middle">${xmlText(char === " " ? " " : char)}</text>`;
+  }).join("");
+}
+
 export function createDlaDigitalStampSvg(date: string, logoJpeg: Uint8Array, colors?: { stampInk?: string; dateInk?: string }) {
   const stampDate = stampLabel(date);
   const stampInk = stampColor(colors?.stampInk, "#173f8a");
   const dateInk = stampColor(colors?.dateInk, "#b3141c");
   const logo = Buffer.from(logoJpeg).toString("base64");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" font-family="Arial,Helvetica,sans-serif" text-anchor="middle">
-    <defs><path id="dlaStampTop" d="M 52 300 A 248 248 0 0 1 548 300"/><path id="dlaStampBottom" d="M 31 300 A 269 269 0 0 0 569 300"/></defs>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" font-family="DlaStamp,Arial,sans-serif" text-anchor="middle">
+    <defs><style>@font-face{font-family:'DlaStamp';src:url(data:font/ttf;base64,${stampFontBase64()}) format('truetype');font-weight:100 900;font-style:normal}</style></defs>
     <g fill="none" stroke="${stampInk}"><circle cx="300" cy="300" r="292" stroke-width="8"/><circle cx="300" cy="300" r="281" stroke-width="2"/><circle cx="300" cy="300" r="231" stroke-width="3.5"/></g>
-    <g fill="${stampInk}" font-weight="700"><text font-size="37"><textPath href="#dlaStampTop" startOffset="50%" textLength="640" lengthAdjust="spacingAndGlyphs">DREAM LANGUAGES UGANDA</textPath></text><text font-size="31"><textPath href="#dlaStampBottom" startOffset="50%" textLength="470" lengthAdjust="spacingAndGlyphs">LEARN. GROW. BELONG</textPath></text><text x="45" y="312" font-size="30">★</text><text x="555" y="312" font-size="30">★</text></g>
+    <g>${stampArcText("DREAM LANGUAGES UGANDA", 248, 204, 336, 29, stampInk)}${stampArcText("LEARN. GROW. BELONG", 265, 156, 24, 27, stampInk, true)}</g>
+    <g fill="${stampInk}" font-weight="700"><text x="45" y="312" font-size="30">★</text><text x="555" y="312" font-size="30">★</text></g>
     <image href="data:image/jpeg;base64,${logo}" x="205" y="105" width="190" height="138" preserveAspectRatio="xMidYMid meet"/>
     <rect x="130" y="266" width="340" height="66" rx="7" fill="none" stroke="${dateInk}" stroke-width="5"/><text x="300" y="312" fill="${dateInk}" font-size="39" font-weight="700" letter-spacing="1.5">${xmlText(stampDate)}</text>
     <g fill="${stampInk}" font-weight="700"><text x="300" y="357" font-style="italic" font-size="17">Lifelong Training For All Ages</text><text x="300" y="381" font-size="15">P.O Box 123526, Kampala-GPO</text><text x="300" y="404" font-size="14">+256 775 566 832 / +256 742 259 976</text><text x="300" y="427" font-size="14">info@dreamlanguagesug.com</text><text x="300" y="450" font-size="14">info@dreamlanguagesug.online</text><text x="300" y="473" font-size="14">www.dreamlanguagesug.com</text><text x="300" y="496" font-size="14">https://dreamlanguagesug.online</text></g>

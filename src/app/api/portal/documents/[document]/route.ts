@@ -101,7 +101,7 @@ export async function GET(
           .where(and(eq(attendance.studentId, user.id), inArray(attendance.sessionId, sessionIds)))
       : [];
 
-    const [logoJpeg, watermarkPng] = await Promise.all([readReportCardLogoJpeg(), readReportCardWatermarkPng()]);
+    const [logoJpeg, watermarkPng, stampLogoJpeg] = await Promise.all([readReportCardLogoJpeg(), readReportCardWatermarkPng(), readDlaLogoJpeg()]);
     const reportNumber = user.registrationNumber ?? "Pending assignment";
     const markedResults = publishedResults.filter((result) => result.score !== null);
     const latestResult = [...publishedResults].sort((a, b) =>
@@ -117,8 +117,8 @@ export async function GET(
     const signatoryStamp: PdfStamp = {
       stamperName: user.documentStamperName.replace(/\s+Taban\s*$/i, ""),
       stamperTitle: user.documentStamperTitle,
-      date: dateLabel(user.documentStampedAt),
-      logoJpeg,
+      date: user.documentStampedAt.toISOString().slice(0, 10),
+      logoJpeg: stampLogoJpeg,
     };
     const reportPdf = await createReportCardPdf({
       studentName: name.toLocaleLowerCase("en").trim() === "emmanuel denis taban" ? "Emmanuel Denis" : name,

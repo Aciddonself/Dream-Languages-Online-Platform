@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { createDlaDigitalStampSvg } from "@/lib/pdf";
 
 export type ReportCardAssessment = {
   title: string;
@@ -107,38 +108,7 @@ function pngDataUri(png: Uint8Array) {
 }
 
 function digitalStampDataUri(data: ReportCardData) {
-  const ink = "#173f8a";
-  const dateInk = "#b3141c";
-  const logo = dataUri(data.stamp.logoJpeg);
-  const date = xml(tidy(data.stamp.date).toUpperCase());
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" font-family="Arial,Helvetica,sans-serif" text-anchor="middle">
-    <defs>
-      <path id="stampTop" d="M 52 300 A 248 248 0 0 1 548 300"/>
-      <path id="stampBottom" d="M 31 300 A 269 269 0 0 0 569 300"/>
-    </defs>
-    <g fill="none" stroke="${ink}">
-      <circle cx="300" cy="300" r="292" stroke-width="8"/>
-      <circle cx="300" cy="300" r="281" stroke-width="2"/>
-      <circle cx="300" cy="300" r="231" stroke-width="3.5"/>
-    </g>
-    <g fill="${ink}" font-weight="700">
-      <text font-size="37"><textPath href="#stampTop" startOffset="50%" textLength="640" lengthAdjust="spacingAndGlyphs">DREAM LANGUAGES UGANDA</textPath></text>
-      <text font-size="31"><textPath href="#stampBottom" startOffset="50%" textLength="470" lengthAdjust="spacingAndGlyphs">LEARN. GROW. BELONG</textPath></text>
-      <text x="45" y="312" font-size="30">★</text><text x="555" y="312" font-size="30">★</text>
-    </g>
-    <image href="${logo}" x="205" y="105" width="190" height="138" preserveAspectRatio="xMidYMid meet"/>
-    <rect x="130" y="266" width="340" height="66" rx="7" fill="none" stroke="${dateInk}" stroke-width="5"/>
-    <text x="300" y="312" fill="${dateInk}" font-size="39" font-weight="700" letter-spacing="1.5">${date}</text>
-    <g fill="${ink}" font-weight="700">
-      <text x="300" y="357" font-style="italic" font-size="17">Lifelong Training For All Ages</text>
-      <text x="300" y="381" font-size="15">P.O Box 123526, Kampala-GPO</text>
-      <text x="300" y="404" font-size="14">+256 775 566 832 / +256 742 259 976</text>
-      <text x="300" y="427" font-size="14">info@dreamlanguagesug.com</text>
-      <text x="300" y="450" font-size="14">info@dreamlanguagesug.online</text>
-      <text x="300" y="473" font-size="14">www.dreamlanguagesug.com</text>
-      <text x="300" y="496" font-size="14">https://dreamlanguagesug.online</text>
-    </g>
-  </svg>`;
+  const svg = createDlaDigitalStampSvg(data.stamp.date, data.stamp.logoJpeg);
   return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
 }
 
