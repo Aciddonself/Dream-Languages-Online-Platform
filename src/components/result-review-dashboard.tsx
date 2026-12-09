@@ -9,7 +9,22 @@ import { ResultMarksEntry } from "@/components/result-marks-entry";
 
 export async function ResultReviewDashboard({ roles, title }: { roles: string[]; title: string }) {
   await requireRole(roles);
-  const [rows, assessmentRows, rosterRows] = await Promise.all([db.select({
+  let dashboardData: Awaited<ReturnType<typeof loadDashboardData>>;
+  try {
+    dashboardData = await loadDashboardData();
+  } catch (error) {
+    console.error("Could not load academic result review dashboard:", error);
+    return <PortalShell title={title} nav={[]}>
+      <h1 className="display-font mb-2 text-3xl font-bold">Results review and publishing</h1>
+      <GlassCard className="p-5" strong>
+        <h2 className="font-semibold">Results could not be loaded</h2>
+        <p className="mt-2 text-sm opacity-75">The results service could not read the current database structure. Apply the latest LMS database migrations, including <code>0022_result_skill_marks.sql</code>, to the Supabase database configured for this site, then reload this page. If the issue remains, check the Railway runtime logs for the database error.</p>
+      </GlassCard>
+    </PortalShell>;
+  }
+  const [rows, assessmentRows, rosterRows] = dashboardData;
+
+  async function loadDashboardData() { return Promise.all([db.select({
     id: results.id,
     studentId: results.studentId,
     firstName: users.firstName,
@@ -41,7 +56,7 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
     db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName, displayName: users.displayName, registrationNumber: users.registrationNumber, classId: classes.id, className: classes.name })
       .from(enrolments).innerJoin(users, eq(enrolments.studentId, users.id)).innerJoin(classes, eq(enrolments.classId, classes.id))
       .where(and(eq(enrolments.status, "active"), eq(users.role, "student"), inArray(users.status, ["active", "registered"]))).orderBy(asc(classes.name), asc(users.firstName)).limit(3000),
-  ]);
+  ] as const); }
 
   const pending: PendingResult[] = rows.map((row) => ({
     id: row.id,

@@ -33,8 +33,9 @@ export default async function StudentAssignmentsPage() {
   const classIds = activeEnrollments.map((row) => row.classId);
   const list = classIds.length ? await db.select({
     id: assignments.id, title: assignments.title, description: assignments.description, dueAt: assignments.dueAt,
-    maxScore: assignments.maxScore, classId: assignments.classId,
-  }).from(assignments).where(inArray(assignments.classId, classIds)).orderBy(desc(assignments.dueAt)) : [];
+    maxScore: assignments.maxScore, classId: assignments.classId, fileName: assignments.fileName,
+    fileSizeBytes: assignments.fileSizeBytes, uploadComplete: assignments.uploadComplete,
+  }).from(assignments).where(and(inArray(assignments.classId, classIds), eq(assignments.uploadComplete, true))).orderBy(desc(assignments.dueAt)) : [];
   const submitted = list.length ? await db.select().from(submissions).where(and(
     inArray(submissions.assignmentId, list.map((item) => item.id)), eq(submissions.studentId, student.id),
   )) : [];
@@ -54,6 +55,7 @@ export default async function StudentAssignmentsPage() {
           <span className="rounded-full bg-white/10 px-3 py-1 text-xs">{submission ? submission.gradedAt ? "Graded" : late ? "Submitted · late" : "Submitted" : late ? "Closed" : "To do"}</span>
         </div>
         {item.description && <p className="mt-3 whitespace-pre-wrap text-sm opacity-80">{item.description}</p>}
+        {item.fileName && <a className="mt-3 inline-flex rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold underline" href={`/api/portal/assignments/${item.id}/file`}>Download assignment file · {item.fileName}{item.fileSizeBytes ? ` · ${(item.fileSizeBytes / 1024 / 1024).toFixed(1)} MB` : ""}</a>}
         {submission?.text && <div className="mt-3 rounded-xl bg-white/5 p-3 text-sm"><strong>Your response</strong><p className="mt-1 whitespace-pre-wrap">{submission.text}</p></div>}
         {submission?.fileUrl && <a className="mt-3 inline-block text-sm font-semibold underline" href={submission.fileUrl}>Download your submitted file</a>}
         {submission?.gradedAt && <div className="mt-3 rounded-xl bg-emerald-500/10 p-3 text-sm"><strong>Grade: {submission.score ?? "Pending"}/{item.maxScore ?? 100}</strong>{submission.feedback && <p className="mt-1 whitespace-pre-wrap">{submission.feedback}</p>}</div>}

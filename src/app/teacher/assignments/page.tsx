@@ -30,6 +30,7 @@ export default async function TeacherAssignmentsPage() {
   const assignmentList = await db.select({
     id: assignments.id, title: assignments.title, description: assignments.description,
     dueAt: assignments.dueAt, maxScore: assignments.maxScore, classId: assignments.classId, className: classes.name,
+    fileName: assignments.fileName, fileSizeBytes: assignments.fileSizeBytes, uploadComplete: assignments.uploadComplete,
   }).from(assignments).leftJoin(classes, eq(assignments.classId, classes.id))
     .where(teacherOnly ? eq(assignments.teacherId, actor.id) : undefined)
     .orderBy(desc(assignments.createdAt)).limit(100);
@@ -57,6 +58,8 @@ export default async function TeacherAssignmentsPage() {
           <span className="rounded-full bg-white/10 px-3 py-1 text-xs">{rows.length} submission{rows.length === 1 ? "" : "s"}</span>
         </div>
         {item.description && <p className="mt-3 whitespace-pre-wrap text-sm opacity-80">{item.description}</p>}
+        {item.fileName && item.uploadComplete && <a className="mt-3 inline-flex rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold underline" href={`/api/portal/assignments/${item.id}/file`}>Download assignment file · {item.fileName}{item.fileSizeBytes ? ` · ${(item.fileSizeBytes / 1024 / 1024).toFixed(1)} MB` : ""}</a>}
+        {item.fileName && !item.uploadComplete && <p className="mt-3 text-sm text-amber-700">Attachment upload is incomplete. Recreate this assignment with the file.</p>}
         <div className="mt-4 space-y-3">{rows.length ? rows.map((submission) => {
           const studentName = submission.displayName || [submission.firstName, submission.lastName].filter(Boolean).join(" ") || submission.email || "Student";
           return <div className="rounded-xl border border-white/10 p-4" key={submission.id}>
