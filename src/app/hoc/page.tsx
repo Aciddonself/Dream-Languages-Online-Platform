@@ -23,7 +23,7 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
   const user = await requireRole(["head_academics", "super_admin"]);
   const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const { departmentId = "" } = await searchParams;
-  const [teacherCount, classCount, approvalCount, pendingExams, allDepts, schoolClasses, teachers, applicants, upcomingSessions] = await Promise.all([
+  const [teacherCount, classCount, approvalCount, pendingExams, allDepts, schoolClasses, applicants, upcomingSessions] = await Promise.all([
     db.select({ total: count() }).from(users).where(eq(users.role, "teacher")),
     db.select({ total: count() }).from(classes),
     db.select({ total: count() }).from(exams).where(eq(exams.published, false)),
@@ -33,12 +33,7 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
       .from(departments)
       .where(and(eq(departments.isLanguage, true), isNull(departments.deletedAt)))
       .orderBy(asc(departments.name)),
-    db.select({ id: classes.id, name: classes.name, departmentId: classes.departmentId }).from(classes).orderBy(asc(classes.name)),
-    db.select({ id: users.id, name: users.displayName }).from(users).where(and(
-      or(eq(users.role, "teacher"), eq(users.role, "head_academics")),
-      inArray(users.status, ["active", "registered"]),
-      isNull(users.deletedAt),
-    )),
+    db.select({ id: classes.id, name: classes.name, departmentId: classes.departmentId, teacherName: users.displayName }).from(classes).leftJoin(users, eq(classes.teacherId, users.id)).orderBy(asc(classes.name)),
     db.select({
       id: users.id,
       name: users.displayName,
@@ -65,8 +60,6 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
       liveEndedAt: timetableSessions.liveEndedAt,
     }).from(timetableSessions).where(gt(timetableSessions.endsAt, new Date())).orderBy(asc(timetableSessions.startsAt)).limit(10),
   ]);
-
-  const teacherOptions = teachers.map((t) => ({ id: t.id, name: t.name || "Teacher" }));
 
   return (
     <PortalShell title="Head of Academics & Languages" nav={nav}>
@@ -121,7 +114,6 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
         <AdminSessionCreate
           departments={allDepts}
           classes={schoolClasses}
-          teachers={teacherOptions}
         />
       </GlassCard>
 

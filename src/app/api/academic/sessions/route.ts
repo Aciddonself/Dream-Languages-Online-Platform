@@ -9,7 +9,7 @@ import { notifySchoolAudience } from "@/lib/notification-delivery";
 
 const schema = z.object({
   title: z.string().trim().min(1).max(160),
-  classId: z.string().uuid().optional().or(z.literal("")),
+  classId: z.string().uuid(),
   departmentId: z.string().uuid().optional().or(z.literal("")),
   teacherId: z.string().uuid().optional().or(z.literal("")),
   startsAt: z.coerce.date(),
@@ -18,6 +18,7 @@ const schema = z.object({
   meetUrl: z.string().trim().url().optional().or(z.literal("")),
   recurring: z.boolean().default(false),
   recurrenceCount: z.coerce.number().int().min(2).max(52).default(8),
+  publishToWebsite: z.boolean().default(true),
 }).refine((data) => data.endsAt > data.startsAt, {
   message: "Session end must be after its start",
   path: ["endsAt"],
@@ -53,32 +54,29 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const { title, classId, departmentId, teacherId, startsAt, endsAt, room, recurring, recurrenceCount } = parsed.data;
+  const { title, classId, departmentId, teacherId, startsAt, endsAt, room, recurring, recurrenceCount, publishToWebsite } = parsed.data;
   let meetUrl = parsed.data.meetUrl || "";
   if (!meetUrl) {
     return NextResponse.json({ error: "Create a Google Meet link, then paste it into the meeting link field" }, { status: 400 });
-  }
-  if (departmentId && !classId) {
-    return NextResponse.json({ error: "Choose a class in the selected department, or clear the department filter for a school-wide session" }, { status: 400 });
   }
   if (startsAt <= new Date()) {
     return NextResponse.json({ error: "Choose a future start time for the class" }, { status: 400 });
   }
   const startClock = kampalaClock(startsAt);
   const endClock = kampalaClock(endsAt);
+  const duration = endsAt.getTime() - startsAt.getTime();
   const isSelectableStartTime = startClock.hour >= 8
-    && startClock.hour <= 18
+    && startClock.hour < 20
     && [0, 15, 30, 45].includes(startClock.minute);
   const endsByEightPm = endClock.hour < 20 || (endClock.hour === 20 && endClock.minute === 0);
   const sameKampalaDate = startClock.year === endClock.year && startClock.month === endClock.month && startClock.day === endClock.day;
-  const isTwoHourSchoolSlot = isSelectableStartTime
-    && endClock.hour === startClock.hour + 2
-    && endClock.minute === startClock.minute
+  const isSchoolDuration = duration >= 30 * 60_000 && duration <= 4 * 60 * 60_000 && duration % (15 * 60_000) === 0;
+  const isValidSchoolSlot = isSelectableStartTime
+    && isSchoolDuration
     && endsByEightPm
-    && sameKampalaDate
-    && endsAt.getTime() - startsAt.getTime() === 2 * 60 * 60_000;
-  if (!isTwoHourSchoolSlot) {
-    return NextResponse.json({ error: "Choose a start time in 15-minute increments between 8:00 a.m. and 6:00 p.m. East Africa Time. Each class lasts two hours and must end by 8:00 p.m." }, { status: 400 });
+    && sameKampalaDate;
+  if (!isValidSchoolSlot) {
+    return NextResponse.json({ error: "Choose a 15-minute start time and a duration from 30 minutes to 4 hours. Classes must finish by 8:00 p.m. East Africa Time." }, { status: 400 });
   }
 
   let schoolClass: { id: string; teacherId: string | null; departmentId: string | null } | undefined;
@@ -156,14 +154,14 @@ export async function POST(request: Request) {
       room: room || null,
       meetUrl: meetUrl || null,
       recurring,
-      publicationStatus: user.role === "teacher" ? "pending" : "published",
+      publicationStatus: user.role === "teacher" ? "pending" : publishToWebsite ? "published" : "unpublished",
       approvedBy: user.role === "teacher" ? null : user.id,
       approvedAt: user.role === "teacher" ? null : new Date(),
     })))
     .returning({ id: timetableSessions.id, title: timetableSessions.title, meetUrl: timetableSessions.meetUrl });
 
   let notifiedCount = 0;
-  if (user.role !== "teacher") try {
+  if (user.role !== "teacher" && publishToWebsite) try {
     const startLabel = startsAt.toLocaleString("en-UG", { timeZone: "Africa/Kampala" });
     notifiedCount = await notifySchoolAudience({
       title: `Class scheduled: ${title}`,
@@ -178,5 +176,5 @@ export async function POST(request: Request) {
   if (user.role === "teacher") {
     await db.insert(auditLogs).values({ actorId: user.id, action: "submit_class_timetable_for_approval", entityType: "timetable_session", entityId: sessions[0].id, after: { classId: classId || null, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), occurrences: sessions.length } });
   }
-  return NextResponse.json({ ok: true, publicationStatus: user.role === "teacher" ? "pending" : "published", message: user.role === "teacher" ? "Timetable submitted. It will appear to your assigned students after an administrator or Head of Academics approves it." : "Class timetable published to its assigned students.", session: sessions[0], sessions, createdCount: sessions.length, notifiedCount }, { status: 201 });
+  return NextResponse.json({ ok: true, publicationStatus: user.role === "teacher" ? "pending" : publishToWebsite ? "published" : "unpublished", message: user.role === "teacher" ? "Timetable submitted. It will appear to your assigned students after an administrator or Head of Academics approves it." : publishToWebsite ? "Class timetable published to the public website and its assigned class." : "Timetable saved as hidden. Publish it later from the admin timetable.", session: sessions[0], sessions, createdCount: sessions.length, notifiedCount }, { status: 201 });
 }

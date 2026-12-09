@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { requireRole } from "@/lib/rbac";
 import { db } from "@/db";
 import { classes, departments, enrolments, timetableSessions } from "@/db/schema";
@@ -27,7 +27,7 @@ export default async function StudentTimetablePage() {
   const classIds = activeClasses.map((item) => item.id).filter((id): id is string => Boolean(id));
 
   // Fetch class sessions + open department sessions
-  const sessions = await db
+  const sessions = classIds.length ? await db
     .select({
       id: timetableSessions.id,
       title: timetableSessions.title,
@@ -46,15 +46,13 @@ export default async function StudentTimetablePage() {
     .leftJoin(departments, eq(classes.departmentId, departments.id))
     .where(
       and(
-        classIds.length > 0
-          ? or(inArray(timetableSessions.classId, classIds), isNull(timetableSessions.classId))
-          : isNull(timetableSessions.classId),
+        inArray(timetableSessions.classId, classIds),
         gt(timetableSessions.endsAt, new Date()),
         eq(timetableSessions.publicationStatus, "published")
       )
     )
     .orderBy(asc(timetableSessions.startsAt))
-    .limit(100);
+    .limit(100) : [];
 
   return (
     <PortalShell title="Student Timetable" nav={nav}>

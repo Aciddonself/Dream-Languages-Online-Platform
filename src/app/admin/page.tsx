@@ -18,6 +18,7 @@ const nav = [
   { href: "/admin/users?role=applicant", label: "Admission applications", icon: "📨" },
   { href: "/admin/volunteers", label: "Teacher applications", icon: "🧑‍🏫" },
   { href: "/admin/academic", label: "Academic", icon: "🎓" },
+  { href: "/admin/timetable", label: "Timetable", icon: "🗓️" },
   { href: "/admin/recordings", label: "Class recordings", icon: "🎬" },
   { href: "/admin/cms", label: "CMS", icon: "📝" },
   { href: "/admin/sms", label: "Bulk SMS", icon: "✉️" },

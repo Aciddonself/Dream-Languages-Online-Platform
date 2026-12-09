@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { requireRole } from "@/lib/rbac";
 import { db } from "@/db";
 import { classes, timetableSessions } from "@/db/schema";
@@ -28,7 +28,7 @@ export default async function TeacherTimetablePage() {
     hasMeeting: timetableSessions.meetUrl,
     publicationStatus: timetableSessions.publicationStatus,
   }).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id))
-    .where(and(eq(timetableSessions.teacherId, user.id), gt(timetableSessions.endsAt, new Date())))
+    .where(and(eq(timetableSessions.teacherId, user.id), gt(timetableSessions.endsAt, new Date()), inArray(timetableSessions.publicationStatus, ["published", "pending"])))
     .orderBy(asc(timetableSessions.startsAt)).limit(100);
   return (
     <PortalShell title="Teacher Timetable" nav={nav}>

@@ -4,17 +4,17 @@ import { GlassCard } from "@/components/ui/glass";
 import { AdminSessionCreate } from "@/components/admin-session-create";
 import { GoogleCalendarIntegration } from "@/components/google-calendar-integration";
 import { db } from "@/db";
-import { classes, departments, timetableSessions } from "@/db/schema";
+import { classes, departments, timetableSessions, users } from "@/db/schema";
 import { asc, desc, eq, isNull } from "drizzle-orm";
 import { googleCalendarConnectionStatus, googleCalendarIsConfigured } from "@/lib/google-calendar";
 import Link from "next/link";
 
-const nav = [{ href: "/admin", label: "Dashboard", icon: "🏠" }, { href: "/admin/academic", label: "Academic", icon: "🎓" }];
+const nav = [{ href: "/admin", label: "Dashboard", icon: "🏠" }, { href: "/admin/timetable", label: "Timetable", icon: "🗓️" }, { href: "/admin/academic", label: "Academic", icon: "🎓" }];
 
 export default async function AdminAcademic() {
   await requireRole(["super_admin"]);
   const [schoolClasses, sessions, googleStatus] = await Promise.all([
-    db.select({ id: classes.id, name: classes.name, departmentId: classes.departmentId }).from(classes).where(isNull(classes.deletedAt)).orderBy(classes.name),
+    db.select({ id: classes.id, name: classes.name, departmentId: classes.departmentId, teacherName: users.displayName }).from(classes).leftJoin(users, eq(classes.teacherId, users.id)).where(isNull(classes.deletedAt)).orderBy(classes.name),
     db.select().from(timetableSessions).orderBy(desc(timetableSessions.startsAt)).limit(50),
     googleCalendarConnectionStatus(),
   ]);

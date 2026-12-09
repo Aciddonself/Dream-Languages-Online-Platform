@@ -20,7 +20,7 @@ export default async function HocLiveClassesPage() {
   await requireRole(["head_academics", "super_admin"]);
 
   // Fetch departments, classes, teachers, and sessions
-  const [allDepts, schoolClasses, teachers, rawSessions] = await Promise.all([
+  const [allDepts, schoolClasses, rawSessions] = await Promise.all([
     db
       .select({
         id: departments.id,
@@ -37,21 +37,11 @@ export default async function HocLiveClassesPage() {
         id: classes.id,
         name: classes.name,
         departmentId: classes.departmentId,
+        teacherName: users.displayName,
       })
       .from(classes)
+      .leftJoin(users, eq(classes.teacherId, users.id))
       .orderBy(asc(classes.name)),
-    db
-      .select({
-        id: users.id,
-        name: users.displayName,
-      })
-      .from(users)
-      .where(and(
-        or(eq(users.role, "teacher"), eq(users.role, "head_academics")),
-        inArray(users.status, ["active", "registered"]),
-        isNull(users.deletedAt),
-      ))
-      .orderBy(asc(users.displayName)),
     db
       .select({
         id: timetableSessions.id,
@@ -78,10 +68,6 @@ export default async function HocLiveClassesPage() {
       .limit(100),
   ]);
 
-  const teacherOptions = teachers.map((t) => ({
-    id: t.id,
-    name: t.name || "Staff Member",
-  }));
 
   const sessionItems: LiveSessionItem[] = rawSessions.map((s) => ({
     id: s.id,
@@ -161,7 +147,6 @@ export default async function HocLiveClassesPage() {
         <AdminSessionCreate
           departments={allDepts}
           classes={schoolClasses}
-          teachers={teacherOptions}
         />
       </GlassCard>
 

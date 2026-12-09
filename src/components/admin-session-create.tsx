@@ -14,17 +14,12 @@ export type ClassOption = {
   id: string;
   name: string;
   departmentId?: string | null;
-};
-
-export type TeacherOption = {
-  id: string;
-  name: string;
+  teacherName?: string | null;
 };
 
 interface AdminSessionCreateProps {
   departments?: DepartmentOption[];
   classes: ClassOption[];
-  teachers?: TeacherOption[];
   classRequired?: boolean;
   onSuccess?: () => void;
 }
@@ -32,7 +27,6 @@ interface AdminSessionCreateProps {
 export function AdminSessionCreate({
   departments = [],
   classes,
-  teachers = [],
   classRequired = false,
   onSuccess,
 }: AdminSessionCreateProps) {
@@ -40,13 +34,14 @@ export function AdminSessionCreate({
   const [selectedDeptId, setSelectedDeptId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [selectedClassId, setSelectedClassId] = useState(classes.length === 1 ? classes[0].id : "");
-  const [selectedTeacherId, setSelectedTeacherId] = useState("");
   const [sessionDate, setSessionDate] = useState("");
   const [sessionStartTime, setSessionStartTime] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState(120);
   const [room, setRoom] = useState("Google Meet Online Class");
   const [meetUrl, setMeetUrl] = useState("");
   const [recurring, setRecurring] = useState(false);
   const [recurrenceCount, setRecurrenceCount] = useState(8);
+  const [publishToWebsite, setPublishToWebsite] = useState(true);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -54,7 +49,7 @@ export function AdminSessionCreate({
   const [submitting, setSubmitting] = useState(false);
   const endTimeLabel = sessionDate && sessionStartTime
     ? new Intl.DateTimeFormat("en-UG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Kampala" })
-      .format(new Date(toKampalaDateTime(sessionDate, sessionStartTime, 2)))
+      .format(new Date(toKampalaDateTime(sessionDate, sessionStartTime, durationMinutes)))
     : "two hours after the selected start time";
 
   // Filter classes by selected department
@@ -72,10 +67,10 @@ export function AdminSessionCreate({
     }
   }
 
-  function toKampalaDateTime(date: string, time: string, addHours = 0) {
+  function toKampalaDateTime(date: string, time: string, addMinutes = 0) {
     if (!date || !time) return "";
     const [hour, minute] = time.split(":").map(Number);
-    const totalMinutes = hour * 60 + minute + addHours * 60;
+    const totalMinutes = hour * 60 + minute + addMinutes;
     const normalizedHour = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
     const normalizedMinute = String(totalMinutes % 60).padStart(2, "0");
     return new Date(`${date}T${normalizedHour}:${normalizedMinute}:00+03:00`).toISOString();
@@ -93,9 +88,13 @@ export function AdminSessionCreate({
       return;
     }
     if (!sessionDate || !sessionStartTime) {
-      setError("Choose a class date and a two-hour time slot.");
+      setError("Choose a class date, start time, and duration.");
       return;
     }
+    if (!classRequired && !window.confirm(publishToWebsite
+      ? "Publish this timetable on the public website and to students enrolled in the selected class? The assigned teacher will see it in their portal."
+      : "Save this timetable hidden from the public website and student portals? You can publish it later.")) return;
+    if (classRequired && !window.confirm("Submit this timetable to the administrator or Head of Academics for approval? Students see it only after approval.")) return;
     setSubmitting(true);
 
     try {
@@ -106,13 +105,13 @@ export function AdminSessionCreate({
           title,
           classId: selectedClassId || undefined,
           departmentId: selectedDeptId || undefined,
-          teacherId: selectedTeacherId || undefined,
           startsAt: toKampalaDateTime(sessionDate, sessionStartTime),
-          endsAt: toKampalaDateTime(sessionDate, sessionStartTime, 2),
+          endsAt: toKampalaDateTime(sessionDate, sessionStartTime, durationMinutes),
           room,
           meetUrl: meetUrl || undefined,
           recurring,
           recurrenceCount,
+          publishToWebsite,
         }),
       });
 
@@ -133,6 +132,7 @@ export function AdminSessionCreate({
       setSelectedClassId(classRequired && classes.length === 1 ? classes[0].id : "");
       setSessionDate("");
       setSessionStartTime("");
+      setDurationMinutes(120);
       setMeetUrl("");
 
       if (onSuccess) onSuccess();
@@ -178,11 +178,11 @@ export function AdminSessionCreate({
           className="glass w-full rounded-xl px-3.5 py-2.5 text-sm bg-[var(--surface)] text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           value={selectedClassId}
           onChange={(e) => setSelectedClassId(e.target.value)}
-          required={classRequired || Boolean(selectedDeptId)}
-          disabled={classRequired && classes.length === 0}
+          required
+          disabled={classes.length === 0}
         >
           <option value="">
-            {classRequired ? "Choose one of your assigned classes" : selectedDeptId ? "Choose a class in this department" : "All enrolled students across the school"}
+            {classRequired ? "Choose one of your assigned classes" : selectedDeptId ? "Choose a class in this department" : "Choose a class"}
           </option>
           {filteredClasses.map((schoolClass) => (
             <option key={schoolClass.id} value={schoolClass.id}>
@@ -191,11 +191,9 @@ export function AdminSessionCreate({
           ))}
         </select>
         <p className="text-xs opacity-60">
-          {selectedDeptId
-            ? "Choose a class so the session is limited to the selected department."
-            : classRequired
-              ? classes.length ? "You can schedule sessions only for classes assigned to your account." : "Your account has no assigned class yet. Ask an administrator to assign one in Admin → Users."
-              : "Leave the department filter clear and this class unselected to schedule for the whole school."}
+          {classRequired
+            ? classes.length ? "You can schedule sessions only for classes assigned to your account." : "Your account has no assigned class yet. Ask an administrator to assign one in Admin → Users."
+            : "Each timetable belongs to one class and that class’s assigned teacher. Only enrolled students receive it."}
         </p>
       </div>
 
@@ -214,30 +212,13 @@ export function AdminSessionCreate({
         />
       </div>
 
-      {/* Assigned Teacher (if list provided) */}
-      {teachers.length > 0 && (
-        <div className="grid gap-1.5">
-          <label htmlFor={`${formId}-teacher`} className="text-xs font-semibold opacity-80">
-            Assigned Teacher / Instructor
-          </label>
-          <select
-            id={`${formId}-teacher`}
-            className="glass w-full rounded-xl px-3.5 py-2.5 text-sm bg-[var(--surface)] text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            value={selectedTeacherId}
-            onChange={(e) => setSelectedTeacherId(e.target.value)}
-          >
-            <option value="">Assign Self / Class Teacher</option>
-            {teachers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      <div className="grid gap-1.5">
+        <span className="text-xs font-semibold opacity-80">Assigned teacher</span>
+        <p className="glass rounded-xl px-3.5 py-2.5 text-sm">{classes.find((item) => item.id === selectedClassId)?.teacherName || "Select a class to show its assigned teacher"}</p>
+      </div>
 
       {/* Room / Location */}
-      <div className={teachers.length > 0 ? "grid gap-1.5" : "md:col-span-2 grid gap-1.5"}>
+      <div className="grid gap-1.5">
         <label htmlFor={`${formId}-room`} className="text-xs font-semibold opacity-80">
           Room / Platform Tag
         </label>
@@ -264,6 +245,12 @@ export function AdminSessionCreate({
       </div>
 
       <div className="grid gap-1.5">
+        <label htmlFor={`${formId}-duration`} className="text-xs font-semibold opacity-80">Class duration</label>
+        <select id={`${formId}-duration`} className="glass w-full rounded-xl px-3.5 py-2.5 text-sm" value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))}>
+          {[60, 90, 120, 150, 180, 240].map((value) => <option key={value} value={value}>{value / 60} {value === 60 ? "hour" : "hours"}</option>)}
+        </select>
+      </div>
+      <div className="grid gap-1.5">
         <label htmlFor={`${formId}-slot`} className="text-xs font-semibold opacity-80">
           Select a class start time
         </label>
@@ -271,14 +258,19 @@ export function AdminSessionCreate({
           id={`${formId}-slot`}
           type="time"
           min="08:00"
-          max="18:00"
+          max="19:30"
           step={900}
           required
           value={sessionStartTime}
           onChange={(e) => setSessionStartTime(e.target.value)}
         />
-        <p className="text-xs opacity-65">Choose a morning, afternoon, or evening start in 15-minute increments. It ends at {endTimeLabel}. All times are East Africa Time; classes must finish by 8:00 p.m.</p>
+        <p className="text-xs opacity-65">Choose any start from 8:00 a.m. to 7:30 p.m. in 15-minute steps. It ends at {endTimeLabel}. Times are East Africa Time; classes must finish by 8:00 p.m.</p>
       </div>
+
+      {!classRequired && <label className="md:col-span-2 flex items-center gap-3 rounded-xl border border-white/15 p-3 text-sm font-semibold">
+        <input type="checkbox" checked={publishToWebsite} onChange={(event) => setPublishToWebsite(event.target.checked)} />
+        Publish this timetable on the public website and to students enrolled in its class
+      </label>}
 
       {/* Google Meet Link */}
       <div className="md:col-span-2 rounded-2xl border border-white/15 bg-white/5 p-4 space-y-3">
@@ -347,7 +339,7 @@ export function AdminSessionCreate({
           disabled={submitting || (classRequired && classes.length === 0)}
           className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-lg hover:shadow-indigo-500/25"
         >
-          {submitting ? "Scheduling Live Class..." : "Schedule Live Class with Google Meet"}
+          {submitting ? "Saving timetable…" : classRequired ? "Submit timetable for approval" : publishToWebsite ? "Publish timetable" : "Save timetable as hidden"}
         </GlassButton>
       </div>
 

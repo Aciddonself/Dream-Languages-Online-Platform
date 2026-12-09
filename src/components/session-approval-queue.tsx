@@ -16,6 +16,10 @@ export function SessionApprovalQueue() {
   }
   useEffect(() => { void refresh(); }, []);
   async function decide(session: Session, decision: "approve" | "reject") {
+    const prompt = decision === "approve"
+      ? `Approve “${session.title}” and publish it to ${session.className ?? "its assigned class"}? Enrolled students will be notified.`
+      : `Decline “${session.title}”? It will remain hidden from students and the public timetable.`;
+    if (!window.confirm(prompt)) return;
     setPending(session.id); setError(""); setNotice("");
     try { const response = await fetch("/api/academic/sessions/approvals", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: session.id, decision }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Could not update timetable."); setNotice(decision === "approve" ? `${session.title} is published to ${session.className ?? "its assigned class"}.` : `${session.title} was declined.`); await refresh(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update timetable."); }
