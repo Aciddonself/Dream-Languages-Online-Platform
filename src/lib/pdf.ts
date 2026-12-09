@@ -94,16 +94,16 @@ function stampGlyph(char: string, fill: string, x: number, y: number, scale: num
   const transform = `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rotation.toFixed(2)}) scale(${scale.toFixed(5)} -${scale.toFixed(5)})`;
   const d = glyph.path;
   // Outline the glyphs enough to survive small PDF placement and ordinary printers.
-  const strokeWidth = (DLA_STAMP_FONT.unitsPerEm * 0.075).toFixed(2);
+  const strokeWidth = (DLA_STAMP_FONT.unitsPerEm * 0.045).toFixed(2);
   return `<path d="${d}" fill="${fill}" stroke="${fill}" stroke-width="${strokeWidth}" stroke-linejoin="round" transform="${transform}"/>`;
 }
 
-function stampText(value: string, centerX: number, baselineY: number, size: number, fill: string) {
+function stampText(value: string, centerX: number, baselineY: number, size: number, fill: string, maxWidth = 520) {
   const chars = [...value.toUpperCase()];
-  const scale = size / DLA_STAMP_FONT.capHeight;
   const advances = chars.map((char) => DLA_STAMP_FONT.glyphs[char as keyof typeof DLA_STAMP_FONT.glyphs]?.advance ?? DLA_STAMP_FONT.glyphs[" "].advance);
-  const tracking = DLA_STAMP_FONT.unitsPerEm * 0.05;
+  const tracking = DLA_STAMP_FONT.unitsPerEm * 0.02;
   const total = advances.reduce((sum, advance) => sum + advance, 0) + Math.max(0, chars.length - 1) * tracking;
+  const scale = Math.min(size / DLA_STAMP_FONT.capHeight, maxWidth / total);
   let cursor = -total / 2;
   return chars.map((char, index) => {
     const advance = advances[index];
@@ -117,7 +117,7 @@ function stampArcText(value: string, radius: number, startDegrees: number, endDe
   const chars = [...value.toUpperCase()];
   const scale = size / DLA_STAMP_FONT.capHeight;
   const advances = chars.map((char) => DLA_STAMP_FONT.glyphs[char as keyof typeof DLA_STAMP_FONT.glyphs]?.advance ?? DLA_STAMP_FONT.glyphs[" "].advance);
-  const tracking = DLA_STAMP_FONT.unitsPerEm * 0.055;
+  const tracking = DLA_STAMP_FONT.unitsPerEm * 0.04;
   const total = advances.reduce((sum, advance) => sum + advance, 0) + Math.max(0, chars.length - 1) * tracking;
   let distance = -total / 2;
   const centerDegrees = (startDegrees + endDegrees) / 2;
@@ -142,18 +142,18 @@ export function createDlaDigitalStampSvg(date: string, logoJpeg: Uint8Array, col
   const logo = Buffer.from(logoJpeg).toString("base64");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
     <g fill="none" stroke="${stampInk}"><circle cx="300" cy="300" r="292" stroke-width="10"/><circle cx="300" cy="300" r="279" stroke-width="3"/><circle cx="300" cy="300" r="231" stroke-width="5"/></g>
-    <g>${stampArcText("DREAM LANGUAGES UGANDA", 254, 204, 336, 23, stampInk)}${stampArcText("LEARN. GROW. BELONG", 254, 156, 24, 19, stampInk, true)}</g>
+    <g>${stampArcText("DREAM LANGUAGES UGANDA", 254, 204, 336, 20, stampInk)}${stampArcText("LEARN. GROW. BELONG", 254, 156, 24, 16, stampInk, true)}</g>
     <path d="M45 295l5 11 12 1-9 8 3 12-11-7-10 7 3-12-9-8 12-1zM555 295l5 11 12 1-9 8 3 12-11-7-10 7 3-12-9-8 12-1z" fill="${stampInk}"/>
     <image href="data:image/jpeg;base64,${logo}" x="195" y="100" width="210" height="148" preserveAspectRatio="xMidYMid meet"/>
     <rect x="115" y="264" width="370" height="70" rx="8" fill="none" stroke="${dateInk}" stroke-width="7"/>
-    ${stampText(stampDate, 300, 316, 36, dateInk)}
-    ${stampText("Lifelong Training For All Ages", 300, 357, 17, stampInk)}
-    ${stampText("P.O Box 123526, Kampala-GPO", 300, 379, 14, stampInk)}
-    ${stampText("+256 775 566 832 / +256 742 259 976", 300, 400, 12, stampInk)}
-    ${stampText("info@dreamlanguagesug.com", 300, 420, 12, stampInk)}
-    ${stampText("info@dreamlanguagesug.online", 300, 440, 12, stampInk)}
-    ${stampText("www.dreamlanguagesug.com", 300, 460, 12, stampInk)}
-    ${stampText("https://dreamlanguagesug.online", 300, 480, 12, stampInk)}
+    ${stampText(stampDate, 300, 316, 30, dateInk, 340)}
+    ${stampText("Lifelong Training For All Ages", 300, 357, 12.5, stampInk, 420)}
+    ${stampText("P.O Box 123526, Kampala-GPO", 300, 378, 10.5, stampInk, 400)}
+    ${stampText("+256 775 566 832 / +256 742 259 976", 300, 398, 9, stampInk, 390)}
+    ${stampText("info@dreamlanguagesug.com", 300, 418, 9, stampInk, 370)}
+    ${stampText("info@dreamlanguagesug.online", 300, 438, 9, stampInk, 350)}
+    ${stampText("www.dreamlanguagesug.com", 300, 458, 8.5, stampInk, 320)}
+    ${stampText("dreamlanguagesug.online", 300, 477, 8.5, stampInk, 280)}
   </svg>`;
   return svg;
 }
