@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { GlassButton, GlassInput } from "@/components/ui/glass";
 import { ExamQuestionEditor } from "@/components/exam-question-editor";
+import { SkillMarksFields } from "@/components/skill-marks-fields";
 
 type ClassOption = { id: string; name: string };
 type ExamOption = { id: string; title: string; assessmentType: string; classId: string | null };
@@ -24,6 +25,8 @@ export function AssessmentManager({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [submissionMarksVersion, setSubmissionMarksVersion] = useState(0);
+  const [correctionMarksVersion, setCorrectionMarksVersion] = useState(0);
 
   async function createAssessment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,7 +78,10 @@ export function AssessmentManager({
         body: JSON.stringify({
           examId: data.get("examId"),
           studentId: data.get("studentId"),
-          score: Number(data.get("score")),
+          listening: Number(data.get("listening")),
+          speaking: Number(data.get("speaking")),
+          writing: Number(data.get("writing")),
+          grammar: Number(data.get("grammar")),
           grade: data.get("grade"),
           comments: data.get("comments"),
         }),
@@ -87,6 +93,7 @@ export function AssessmentManager({
       }
       setMessage("Result submitted to the admin and HOD review queue. It will appear in the student portal after approval and publishing.");
       form.reset();
+      setSubmissionMarksVersion((version) => version + 1);
       router.refresh();
     } catch {
       setError("Unable to submit the result for review. Check your connection.");
@@ -109,7 +116,10 @@ export function AssessmentManager({
         body: JSON.stringify({
           examId: data.get("correctionExamId"),
           studentId: data.get("correctionStudentId"),
-          score: Number(data.get("correctionScore")),
+          listening: Number(data.get("correctionListening")),
+          speaking: Number(data.get("correctionSpeaking")),
+          writing: Number(data.get("correctionWriting")),
+          grammar: Number(data.get("correctionGrammar")),
           grade: data.get("correctionGrade"),
           comments: data.get("correctionComments"),
           reason: data.get("correctionReason"),
@@ -122,6 +132,7 @@ export function AssessmentManager({
       }
       setMessage("Published mark corrected and the change recorded in the audit log.");
       form.reset();
+      setCorrectionMarksVersion((version) => version + 1);
       router.refresh();
     } catch {
       setError("Unable to correct the published mark. Check your connection.");
@@ -161,7 +172,7 @@ export function AssessmentManager({
             <option value="">Select enrolled student</option>
             {students.map((student) => <option key={`${student.classId}:${student.id}`} value={student.id}>{student.className} · {student.name}</option>)}
           </select>
-          <GlassInput name="score" type="number" min={0} max={100} placeholder="Score (%)" required />
+          <SkillMarksFields key={submissionMarksVersion} />
           <GlassInput name="grade" placeholder="Grade (optional)" maxLength={8} />
           <GlassInput name="comments" placeholder="Teacher comments (optional)" maxLength={2000} />
           <GlassButton type="submit" disabled={busy || !exams.length || !students.length}>{busy ? "Submitting..." : "Submit for admin/HOD review"}</GlassButton>
@@ -181,7 +192,7 @@ export function AssessmentManager({
               <option value="">Select student</option>
               {students.map((student) => <option key={`correction-${student.classId}:${student.id}`} value={student.id}>{student.className} · {student.name}</option>)}
             </select>
-            <GlassInput name="correctionScore" type="number" min={0} max={100} placeholder="Correct score (%)" required />
+            <SkillMarksFields key={correctionMarksVersion} namePrefix="correction" />
             <GlassInput name="correctionGrade" placeholder="Correct grade (optional)" maxLength={8} />
             <GlassInput name="correctionComments" placeholder="Corrected comments (optional)" maxLength={2000} />
             <GlassInput name="correctionReason" placeholder="Reason for correction (required)" minLength={3} maxLength={1000} required />

@@ -8,7 +8,7 @@ type ReportCard = {
   student: { id: string; name: string; registrationNumber: string };
   class: { id: string; name: string; departmentName: string | null; levelName: string | null };
   reportingPeriod: string;
-  assessments: { title: string; type: string; score: number | null; grade: string | null; comments: string | null }[];
+  assessments: { title: string; type: string; score: number | null; listening: number | null; speaking: number | null; writing: number | null; grammar: number | null; grade: string | null; comments: string | null }[];
   summary: { completedAssessments: number; scoredAssessments: number; average: number | null; grade: string | null; attendance: { total: number; attended: number; missed: number; rate: number }; completedClasses: number; finalExamScore: number | null };
   computedAt: string;
   note: string;
@@ -106,13 +106,14 @@ export function TeacherReportCardComputer({ students }: { students: StudentOptio
 
           <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
             <table className="w-full min-w-[620px] text-left text-sm">
-              <thead><tr className="bg-[var(--surface-strong)]"><th className="p-3">Assessment</th><th className="p-3">Type</th><th className="p-3">Score</th><th className="p-3">Grade</th></tr></thead>
+              <thead><tr className="bg-[var(--surface-strong)]"><th className="p-3">Assessment</th><th className="p-3">Type</th><th className="p-3">Listen</th><th className="p-3">Speak</th><th className="p-3">Write</th><th className="p-3">Grammar</th><th className="p-3">Total /100</th><th className="p-3">Grade</th></tr></thead>
               <tbody>{report.assessments.length ? report.assessments.map((item, index) => (
                 <tr key={`${item.title}:${index}`} className="border-t border-[var(--border)]">
                   <td className="p-3">{item.title}</td><td className="p-3 capitalize">{item.type}</td>
-                  <td className="p-3">{item.score === null ? "Pending" : `${item.score}%`}</td><td className="p-3">{item.grade ?? "—"}</td>
+                  <td className="p-3">{item.listening ?? "—"}</td><td className="p-3">{item.speaking ?? "—"}</td><td className="p-3">{item.writing ?? "—"}</td><td className="p-3">{item.grammar ?? "—"}</td>
+                  <td className="p-3 font-bold">{item.score === null ? "Pending" : item.score}</td><td className="p-3">{item.grade ?? "—"}</td>
                 </tr>
-              )) : <tr><td colSpan={4} className="p-5 text-center opacity-70">No published assessment marks are available for this student in this class yet.</td></tr>}</tbody>
+              )) : <tr><td colSpan={8} className="p-5 text-center opacity-70">No published assessment marks are available for this student in this class yet.</td></tr>}</tbody>
             </table>
           </div>
           <p className="text-xs opacity-65">{report.note} Computed {new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Kampala" }).format(new Date(report.computedAt))}.</p>

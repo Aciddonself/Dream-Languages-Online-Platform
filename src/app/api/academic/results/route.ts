@@ -5,24 +5,40 @@ import { db } from "@/db";
 import { auditLogs, enrolments, examAttempts, examQuestions, exams, results, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 
+const skills = {
+  listening: z.number().int().min(0).max(25).optional(),
+  speaking: z.number().int().min(0).max(25).optional(),
+  writing: z.number().int().min(0).max(25).optional(),
+  grammar: z.number().int().min(0).max(25).optional(),
+};
+const hasCompleteSkills = (data: { listening?: number; speaking?: number; writing?: number; grammar?: number }) =>
+  [data.listening, data.speaking, data.writing, data.grammar].filter((value) => value !== undefined).length === 4;
+const skillCount = (data: { listening?: number; speaking?: number; writing?: number; grammar?: number }) =>
+  [data.listening, data.speaking, data.writing, data.grammar].filter((value) => value !== undefined).length;
+const totalFromSkills = (data: { listening?: number; speaking?: number; writing?: number; grammar?: number }) =>
+  (data.listening ?? 0) + (data.speaking ?? 0) + (data.writing ?? 0) + (data.grammar ?? 0);
+
 const schema = z.object({
   examId: z.string().uuid(),
   studentId: z.string().uuid(),
-  score: z.number().int().min(0).max(100),
+  score: z.number().int().min(0).max(100).optional(),
+  ...skills,
   grade: z.string().trim().max(8).optional(),
   comments: z.string().trim().max(2000).optional(),
   specialCase: z.boolean().default(false),
   specialCaseReason: z.string().trim().max(1000).optional(),
-});
+}).refine((data) => skillCount(data) === 0 || hasCompleteSkills(data), { message: "Enter all four skill marks, or submit an automatically scored online assessment.", path: ["listening"] });
 
 const correctionSchema = z.object({
   examId: z.string().uuid(),
   studentId: z.string().uuid(),
-  score: z.number().int().min(0).max(100),
+  score: z.number().int().min(0).max(100).optional(),
+  ...skills,
   grade: z.string().trim().max(8).optional(),
   comments: z.string().trim().max(2000).optional(),
   reason: z.string().trim().min(3).max(1000),
-});
+}).refine((data) => skillCount(data) === 0 || hasCompleteSkills(data), { message: "Enter all four skill marks or leave them all empty.", path: ["listening"] })
+  .refine((data) => data.score !== undefined || hasCompleteSkills(data), { message: "A corrected total or all four skill marks are required.", path: ["score"] });
 
 export async function PATCH(request: Request) {
   const actor = await getCurrentUser();
@@ -39,7 +55,8 @@ export async function PATCH(request: Request) {
   const parsed = correctionSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const { examId, studentId, score, grade, comments, reason } = parsed.data;
+  const { examId, studentId, grade, comments, reason } = parsed.data;
+  const score = hasCompleteSkills(parsed.data) ? totalFromSkills(parsed.data) : parsed.data.score!;
   const outcome = await db.transaction(async (tx: any) => {
     const [existing] = await tx.select().from(results).where(and(eq(results.examId, examId), eq(results.studentId, studentId))).limit(1);
     if (!existing?.published) return { error: "Published result not found" as const, status: 404 as const };
@@ -59,6 +76,10 @@ export async function PATCH(request: Request) {
       : existing.promotionReason;
     const [updated] = await tx.update(results).set({
       score,
+      listening: hasCompleteSkills(parsed.data) ? parsed.data.listening : existing.listening,
+      speaking: hasCompleteSkills(parsed.data) ? parsed.data.speaking : existing.speaking,
+      writing: hasCompleteSkills(parsed.data) ? parsed.data.writing : existing.writing,
+      grammar: hasCompleteSkills(parsed.data) ? parsed.data.grammar : existing.grammar,
       grade: grade || null,
       comments: comments || null,
       promotionStatus,
@@ -95,17 +116,14 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const { examId, studentId, score, grade, comments, specialCase, specialCaseReason } = parsed.data;
-  if (actor.role !== "teacher") {
-    return NextResponse.json({ error: "Only the assigned teacher can submit marks for review. Admin and HOD publish reviewed results." }, { status: 403 });
-  }
+  const { examId, studentId, grade, comments, specialCase, specialCaseReason } = parsed.data;
   if (specialCase || specialCaseReason) {
     return NextResponse.json({ error: "Promotion decisions are recorded by admin or HOD during result review." }, { status: 403 });
   }
 
   const [exam] = await db.select().from(exams).where(eq(exams.id, examId)).limit(1);
   if (!exam) return NextResponse.json({ error: "Assessment not found" }, { status: 404 });
-  if (exam.teacherId !== actor.id) {
+  if (actor.role === "teacher" && exam.teacherId !== actor.id) {
     return NextResponse.json({ error: "You can submit marks only for your own assessments" }, { status: 403 });
   }
   const examClassId = exam.classId;
@@ -127,7 +145,15 @@ export async function POST(request: Request) {
   if (onlineQuestion && !onlineAttempt) {
     return NextResponse.json({ error: "This student must complete the online assessment before a result can be published" }, { status: 409 });
   }
-  if (onlineAttempt) {
+  if (onlineQuestion && hasCompleteSkills(parsed.data)) {
+    return NextResponse.json({ error: "Online question assessments use the system-calculated score. Skill marks are for manually marked assessments." }, { status: 409 });
+  }
+  if (!onlineQuestion && !hasCompleteSkills(parsed.data)) {
+    return NextResponse.json({ error: "Enter marks for Listening, Speaking, Writing, and Grammar. Each component is marked out of 25." }, { status: 400 });
+  }
+  const score = onlineQuestion ? parsed.data.score : totalFromSkills(parsed.data);
+  if (score === undefined) return NextResponse.json({ error: "Enter all four skill marks to calculate the total." }, { status: 400 });
+  if (onlineQuestion && onlineAttempt) {
     if (onlineAttempt.status !== "submitted" || onlineAttempt.score === null) {
       return NextResponse.json({ error: "This online assessment has not been submitted and scored yet" }, { status: 409 });
     }
@@ -144,6 +170,10 @@ export async function POST(request: Request) {
       examId: exam.id,
       classId: examClassId,
       score,
+      listening: hasCompleteSkills(parsed.data) ? parsed.data.listening : null,
+      speaking: hasCompleteSkills(parsed.data) ? parsed.data.speaking : null,
+      writing: hasCompleteSkills(parsed.data) ? parsed.data.writing : null,
+      grammar: hasCompleteSkills(parsed.data) ? parsed.data.grammar : null,
       grade: grade || null,
       comments: comments || null,
       published: false,
@@ -161,7 +191,7 @@ export async function POST(request: Request) {
       action: "submit_result_for_review",
       entityType: "result",
       entityId: pendingResult.id,
-      after: { studentId: student.id, examId: exam.id, score, assessmentType: exam.assessmentType },
+      after: { studentId: student.id, examId: exam.id, score, listening: parsed.data.listening ?? null, speaking: parsed.data.speaking ?? null, writing: parsed.data.writing ?? null, grammar: parsed.data.grammar ?? null, assessmentType: exam.assessmentType, enteredByRole: actor.role },
     });
     return { resultId: pendingResult.id };
   });

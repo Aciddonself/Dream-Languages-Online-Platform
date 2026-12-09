@@ -13,6 +13,10 @@ export type PendingResult = {
   assessmentType: string;
   className: string;
   score: number | null;
+  listening: number | null;
+  speaking: number | null;
+  writing: number | null;
+  grammar: number | null;
   grade: string | null;
   comments: string | null;
   createdAt: string;
@@ -57,7 +61,8 @@ export function ResultReviewQueue({ results }: { results: PendingResult[] }) {
         <div>
           <h2 className="font-semibold">{result.studentName} · {result.examTitle}</h2>
           <p className="text-sm opacity-70">{result.registrationNumber ?? "Registration number pending"} · {result.className} · {result.assessmentType.replaceAll("_", " ")}</p>
-          <p className="mt-2">Score: <strong>{result.score ?? "Not scored"}%</strong>{result.grade ? ` · Grade ${result.grade}` : ""}</p>
+          <p className="mt-2">Skill marks: Listening {result.listening ?? "—"}/25 · Speaking {result.speaking ?? "—"}/25 · Writing {result.writing ?? "—"}/25 · Grammar {result.grammar ?? "—"}/25</p>
+          <p className="mt-1">Total: <strong>{result.score ?? "Not scored"}/100</strong>{result.grade ? ` · Grade ${result.grade}` : ""}</p>
           {result.comments && <p className="mt-1 text-sm opacity-75">{result.comments}</p>}
           <p className="mt-1 text-xs opacity-60">Submitted {new Date(result.createdAt).toLocaleString()}</p>
           <p className={`mt-2 text-sm font-semibold ${stamped ? "text-emerald-700" : "text-amber-700"}`}>{stamped ? "Student record stamped and ready to publish" : "Stamp the student record before publishing"}</p>
