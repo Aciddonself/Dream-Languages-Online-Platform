@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { attendance, classes, departments, enrolments, exams, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { calculateAttendancePercent } from "@/lib/attendance";
+import { calculateAttendanceSummary } from "@/lib/attendance";
 import { createDlaDigitalStampJpeg, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng, type PdfStamp } from "@/lib/pdf";
 import { createReportCardPdf } from "@/lib/report-card-pdf";
 
@@ -120,6 +120,7 @@ export async function GET(
       date: user.documentStampedAt.toISOString().slice(0, 10),
       logoJpeg: stampLogoJpeg,
     };
+    const attendanceSummary = calculateAttendanceSummary(completedSessions, attendanceRows, user.id);
     const reportPdf = await createReportCardPdf({
       studentName: name.toLocaleLowerCase("en").trim() === "emmanuel denis taban" ? "Emmanuel Denis" : name,
       registrationNumber: reportNumber,
@@ -127,13 +128,10 @@ export async function GET(
       level: enrollmentRows.map((row) => row.levelName).filter(Boolean).join(", ") || "Not assigned",
       reportingPeriod,
       date: dateLabel(new Date()),
-      assessments: publishedResults.map((result) => ({ title: result.title ?? "Assessment", score: result.score, grade: result.grade })),
-      attendance: {
-        total: completedSessions.length,
-        attended: attendanceRows.filter((row) => row.status === "present").length,
-        missed: Math.max(0, completedSessions.length - attendanceRows.filter((row) => row.status === "present").length),
-        rate: calculateAttendancePercent(completedSessions, attendanceRows, user.id),
-      },
+      assessments: [...publishedResults]
+        .sort((a, b) => (b.publishedAt?.getTime() ?? b.startsAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? a.startsAt?.getTime() ?? 0))
+        .map((result) => ({ title: result.title ?? "Assessment", score: result.score, grade: result.grade })),
+      attendance: attendanceSummary,
       strengths: "See published assessment results",
       areasForImprovement: "Discuss with your teacher",
       recommendation: latestResult?.comments ?? "Continue attending classes and completing assigned work.",

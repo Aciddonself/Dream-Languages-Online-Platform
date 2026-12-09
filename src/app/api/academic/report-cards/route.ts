@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { attendance, classes, departments, enrolments, exams, gradeScales, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { calculateAttendancePercent } from "@/lib/attendance";
+import { calculateAttendanceSummary } from "@/lib/attendance";
 
 export const dynamic = "force-dynamic";
 
@@ -106,7 +106,7 @@ export async function GET(request: Request) {
     const formatDate = (date: Date) => new Intl.DateTimeFormat("en-UG", {
       day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Kampala",
     }).format(date);
-    const attendancePercent = calculateAttendancePercent(sessionRows, attendanceRows, studentId);
+    const attendanceSummary = calculateAttendanceSummary(sessionRows, attendanceRows, studentId);
 
     return NextResponse.json({
       student: {
@@ -130,8 +130,8 @@ export async function GET(request: Request) {
         scoredAssessments: scoredRows.length,
         average,
         grade: averageGrade,
-        attendance: attendancePercent,
-        completedClasses: sessionRows.length,
+        attendance: attendanceSummary,
+        completedClasses: attendanceSummary.total,
         finalExamScore: finalAssessment?.score ?? null,
       },
       computedAt: new Date().toISOString(),

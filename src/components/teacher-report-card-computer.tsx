@@ -9,7 +9,7 @@ type ReportCard = {
   class: { id: string; name: string; departmentName: string | null; levelName: string | null };
   reportingPeriod: string;
   assessments: { title: string; type: string; score: number | null; grade: string | null; comments: string | null }[];
-  summary: { completedAssessments: number; scoredAssessments: number; average: number | null; grade: string | null; attendance: number; completedClasses: number; finalExamScore: number | null };
+  summary: { completedAssessments: number; scoredAssessments: number; average: number | null; grade: string | null; attendance: { total: number; attended: number; missed: number; rate: number }; completedClasses: number; finalExamScore: number | null };
   computedAt: string;
   note: string;
 };
@@ -100,7 +100,7 @@ export function TeacherReportCardComputer({ students }: { students: StudentOptio
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Summary label="Assessment average" value={report.summary.average === null ? "Pending" : `${report.summary.average}%`} />
             <Summary label="Overall grade" value={report.summary.grade ?? "Pending"} />
-            <Summary label="Attendance" value={`${report.summary.attendance}%`} />
+            <Summary label="Attendance" value={`${report.summary.attendance.rate}%`} detail={`${report.summary.attendance.attended} attended · ${report.summary.attendance.missed} missed · ${report.summary.attendance.total} classes`} />
             <Summary label="Final exam" value={report.summary.finalExamScore === null ? "Not recorded" : `${report.summary.finalExamScore}%`} />
           </div>
 
@@ -122,6 +122,6 @@ export function TeacherReportCardComputer({ students }: { students: StudentOptio
   );
 }
 
-function Summary({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-strong)] p-4"><p className="text-xs opacity-65">{label}</p><p className="mt-1 text-xl font-bold">{value}</p></div>;
+function Summary({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  return <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-strong)] p-4"><p className="text-xs opacity-65">{label}</p><p className="mt-1 text-xl font-bold">{value}</p>{detail && <p className="mt-1 text-xs opacity-70">{detail}</p>}</div>;
 }

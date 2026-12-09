@@ -145,17 +145,26 @@ function digitalStampDataUri(data: ReportCardData) {
 function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?: number) {
   const logo = dataUri(data.logoJpeg);
   const watermark = pngDataUri(data.watermarkPng);
-  const visibleAssessments = data.assessments.slice(0, 4).map((assessment) => {
-    const skill = ["Reading", "Listening", "Writing", "Speaking"].find((label) => assessment.title.toLowerCase().includes(label.toLowerCase()));
-    return { ...assessment, title: skill ?? assessment.title };
+  const skillMatcher: Record<string, RegExp> = {
+    Reading: /\breading\b/i,
+    Writing: /\bwriting\b|\bwritten\b|\bcomposition\b/i,
+    Listening: /\blistening\b|\baudio\b/i,
+    Speaking: /\bspeaking\b|\bspoken\b|\boral\b|\bconversation\b/i,
+  };
+  const skillAssessments = (skill: string) => data.assessments.find((assessment) => skillMatcher[skill].test(assessment.title));
+  const requiredSkills = ["Reading", "Writing", "Listening"];
+  const skillRows = requiredSkills.map((skill) => {
+    const assessment = skillAssessments(skill);
+    return { title: skill, score: assessment?.score ?? null, grade: assessment?.grade ?? null };
   });
-  const unusedSkills = ["Reading", "Listening", "Writing", "Speaking"].filter((skill) =>
-    !visibleAssessments.some((assessment) => assessment.title.toLowerCase() === skill.toLowerCase()),
-  );
-  while (visibleAssessments.length < 4) {
-    visibleAssessments.push({ title: unusedSkills.shift() ?? "", score: null, grade: null });
-  }
-  const resultsRows = visibleAssessments;
+  const speakingAssessment = skillAssessments("Speaking");
+  const otherAssessment = data.assessments.find((assessment) => !Object.values(skillMatcher).some((pattern) => pattern.test(assessment.title)));
+  const fourthRow = speakingAssessment
+    ? { title: "Speaking", score: speakingAssessment.score, grade: speakingAssessment.grade }
+    : otherAssessment
+      ? { ...otherAssessment, title: limit(otherAssessment.title, 43) }
+      : { title: "Speaking", score: null, grade: null };
+  const resultsRows = [...skillRows, fourthRow];
   const assessmentsSvg = resultsRows.map((result, index) => {
     const rowY = 326 + index * 25;
     const fill = index % 2 ? "#f4f7fc" : "#ffffff";
@@ -177,9 +186,9 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
   ].join("");
   const academicBottom = overallY + 25;
   const sectionsY = Math.max(447, academicBottom + 10);
-  const finalY = sectionsY + 159;
-  const gradingY = finalY + 45;
-  const signatureY = gradingY + 68;
+  const finalY = sectionsY + 150;
+  const gradingY = finalY + 32;
+  const signatureY = gradingY + 58;
   const commentWidth = 245;
   const commentSize = 7.2;
   const strengthsLines = wrapToWidth(tidy(data.strengths), commentWidth, commentSize, 2);
@@ -282,18 +291,12 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     ${text("GRADING KEY", 51, gradingY + 11, 9, NAVY, 700)}
     <rect x="51" y="${gradingY + 18}" width="493" height="38" rx="4" fill="${NAVY}"/>
     ${gradingCells}
-    <rect x="51" y="${signatureY}" width="239" height="92" rx="7" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
-    <path d="M58 ${signatureY}h225a7 7 0 0 1 7 7v14h-239v-14a7 7 0 0 1 7-7z" fill="${NAVY}"/>
-    ${text("Teacher’s Signature", 63, signatureY + 15, 9, "#ffffff", 700)}
-    <line x1="69" y1="${signatureY + 57}" x2="272" y2="${signatureY + 57}" stroke="${NAVY}" stroke-width="0.7"/>
-    ${text("Date: ____________________", 68, signatureY + 78, 8, MUTED)}
-    <rect x="305" y="${signatureY}" width="239" height="92" rx="7" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
-    <path d="M312 ${signatureY}h225a7 7 0 0 1 7 7v14h-239v-14a7 7 0 0 1 7-7z" fill="${NAVY}"/>
-    ${text("Authorised Signatory", 317, signatureY + 15, 9, "#ffffff", 700)}
-    <image href="${stampImage}" x="315" y="${signatureY + 21}" width="68" height="68" preserveAspectRatio="xMidYMid meet"/>
-    <line x1="390" y1="${signatureY + 51}" x2="526" y2="${signatureY + 51}" stroke="${NAVY}" stroke-width="0.7"/>
-    ${text(limit(signerName, 22), 458, signatureY + 65, 8.1, NAVY, 700, "middle")}
-    ${text(limit(signerTitle, 25), 458, signatureY + 80, 6.8, MUTED, 400, "middle")}
+    <rect x="51" y="${signatureY}" width="493" height="130" rx="7" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
+    <path d="M58 ${signatureY}h479a7 7 0 0 1 7 7v14h-493v-14a7 7 0 0 1 7-7z" fill="${NAVY}"/>
+    ${text("Official Approval", 66, signatureY + 15, 9, "#ffffff", 700)}
+    <image href="${stampImage}" x="59" y="${signatureY + 4}" width="122" height="122" preserveAspectRatio="xMidYMid meet"/>
+    ${text(limit(signerName, 42), 355, signatureY + 75, 11, NAVY, 700, "middle")}
+    ${text(limit(signerTitle, 45), 355, signatureY + 97, 9.2, MUTED, 600, "middle")}
     <rect y="836" width="595.28" height="5.89" fill="${NAVY}"/>
     <rect y="833" width="595.28" height="2.5" fill="${GOLD}"/>
   </svg>`;
