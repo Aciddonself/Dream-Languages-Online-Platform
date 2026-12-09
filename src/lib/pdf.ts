@@ -88,10 +88,10 @@ function stampColor(value: string | undefined, fallback: string) {
   return value && /^#[\da-f]{6}$/i.test(value) ? value : fallback;
 }
 
-function stampGlyph(char: string, fill: string, x: number, y: number, scale: number, rotation = 0) {
+function stampGlyph(char: string, fill: string, x: number, y: number, scale: number, advance: number, rotation = 0) {
   const glyph = DLA_STAMP_FONT.glyphs[char as keyof typeof DLA_STAMP_FONT.glyphs] ?? DLA_STAMP_FONT.glyphs["."];
   if (!glyph.path) return "";
-  const transform = `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rotation.toFixed(2)}) scale(${scale.toFixed(5)} -${scale.toFixed(5)})`;
+  const transform = `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rotation.toFixed(2)}) scale(${scale.toFixed(5)} -${scale.toFixed(5)}) translate(${(-advance / 2).toFixed(2)} 0)`;
   const d = glyph.path;
   // Outline the glyphs enough to survive small PDF placement and ordinary printers.
   const strokeWidth = (DLA_STAMP_FONT.unitsPerEm * 0.045).toFixed(2);
@@ -107,7 +107,7 @@ function stampText(value: string, centerX: number, baselineY: number, size: numb
   let cursor = -total / 2;
   return chars.map((char, index) => {
     const advance = advances[index];
-    const output = stampGlyph(char, fill, centerX + (cursor + advance / 2) * scale, baselineY, scale);
+    const output = stampGlyph(char, fill, centerX + (cursor + advance / 2) * scale, baselineY, scale, advance);
     cursor += advance + tracking;
     return output;
   }).join("");
@@ -129,7 +129,7 @@ function stampArcText(value: string, radius: number, startDegrees: number, endDe
     const x = 300 + radius * Math.cos(radians);
     const y = 300 + radius * Math.sin(radians);
     const rotation = bottom ? angle - 90 : angle + 90;
-    const glyph = stampGlyph(char, fill, x, y, scale, rotation);
+    const glyph = stampGlyph(char, fill, x, y, scale, advance, rotation);
     distance += advance + tracking;
     return glyph;
   }).join("");
@@ -153,7 +153,7 @@ export function createDlaDigitalStampSvg(date: string, logoJpeg: Uint8Array, col
     ${stampText("info@dreamlanguagesug.com", 300, 418, 9, stampInk, 370)}
     ${stampText("info@dreamlanguagesug.online", 300, 438, 9, stampInk, 350)}
     ${stampText("www.dreamlanguagesug.com", 300, 458, 8.5, stampInk, 320)}
-    ${stampText("dreamlanguagesug.online", 300, 477, 8.5, stampInk, 280)}
+    ${stampText("www.dreamlanguagesug.online", 300, 477, 8.5, stampInk, 280)}
   </svg>`;
   return svg;
 }
