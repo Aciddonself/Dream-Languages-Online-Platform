@@ -10,6 +10,20 @@ type ClassOption = { id: string; name: string };
 type ExamOption = { id: string; title: string; assessmentType: string; classId: string | null };
 type StudentOption = { id: string; name: string; classId: string; className: string };
 
+async function readApiResponse(response: Response): Promise<{ error?: unknown; [key: string]: unknown }> {
+  const text = await response.text();
+  try { return JSON.parse(text) as { error?: unknown; [key: string]: unknown }; }
+  catch {
+    throw new Error(`The results service returned an unreadable response (HTTP ${response.status}). Refresh and try again. If it continues, check the Railway deployment logs.`);
+  }
+}
+
+function apiError(payload: { error?: unknown }, fallback: string) {
+  if (typeof payload.error === "string") return payload.error;
+  if (payload.error) return JSON.stringify(payload.error);
+  return fallback;
+}
+
 export function AssessmentManager({
   classes,
   exams,
@@ -49,16 +63,16 @@ export function AssessmentManager({
           durationMinutes: Number(data.get("durationMinutes")),
         }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok) {
-        setError(typeof result.error === "string" ? result.error : "Could not create assessment.");
+        setError(apiError(result, "Could not create assessment."));
         return;
       }
       setMessage("Assessment published for the selected class.");
       form.reset();
       router.refresh();
-    } catch {
-      setError("Unable to create the assessment. Check your connection.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create the assessment.");
     } finally {
       setBusy(false);
     }
@@ -86,17 +100,17 @@ export function AssessmentManager({
           comments: data.get("comments"),
         }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok) {
-        setError(typeof result.error === "string" ? result.error : "Could not submit result for review.");
+        setError(apiError(result, "Could not submit result for review."));
         return;
       }
       setMessage("Result submitted to the admin and HOD review queue. It will appear in the student portal after approval and publishing.");
       form.reset();
       setSubmissionMarksVersion((version) => version + 1);
       router.refresh();
-    } catch {
-      setError("Unable to submit the result for review. Check your connection.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to submit the result for review.");
     } finally {
       setBusy(false);
     }
@@ -125,17 +139,17 @@ export function AssessmentManager({
           reason: data.get("correctionReason"),
         }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok) {
-        setError(typeof result.error === "string" ? result.error : "Could not correct published marks.");
+        setError(apiError(result, "Could not correct published marks."));
         return;
       }
       setMessage("Published mark corrected and the change recorded in the audit log.");
       form.reset();
       setCorrectionMarksVersion((version) => version + 1);
       router.refresh();
-    } catch {
-      setError("Unable to correct the published mark. Check your connection.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to correct the published mark.");
     } finally {
       setBusy(false);
     }
