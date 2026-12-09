@@ -8,7 +8,7 @@ export async function getStudentExamEligibility(studentId: string, _classId: str
     feeBalance,
     feeBalanceLabel,
     feesClear: access.feesComplete,
-    eligible: access.canLearn,
+    eligible: access.canSitExams,
     basis: access.override ? "admin_override" as const : access.feesComplete ? "fees_clear" as const : "not_eligible" as const,
     overrideReason: access.override?.reason ?? null,
   };

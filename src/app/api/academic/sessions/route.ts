@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
-import { classes, timetableSessions, users } from "@/db/schema";
+import { auditLogs, classes, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { isSupportedMeetingUrl } from "@/lib/meeting-links";
@@ -156,11 +156,14 @@ export async function POST(request: Request) {
       room: room || null,
       meetUrl: meetUrl || null,
       recurring,
+      publicationStatus: user.role === "teacher" ? "pending" : "published",
+      approvedBy: user.role === "teacher" ? null : user.id,
+      approvedAt: user.role === "teacher" ? null : new Date(),
     })))
     .returning({ id: timetableSessions.id, title: timetableSessions.title, meetUrl: timetableSessions.meetUrl });
 
   let notifiedCount = 0;
-  try {
+  if (user.role !== "teacher") try {
     const startLabel = startsAt.toLocaleString("en-UG", { timeZone: "Africa/Kampala" });
     notifiedCount = await notifySchoolAudience({
       title: `Class scheduled: ${title}`,
@@ -172,5 +175,8 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Class was scheduled, but notifications could not be delivered", error instanceof Error ? error.message : "unknown error");
   }
-  return NextResponse.json({ ok: true, session: sessions[0], sessions, createdCount: sessions.length, notifiedCount }, { status: 201 });
+  if (user.role === "teacher") {
+    await db.insert(auditLogs).values({ actorId: user.id, action: "submit_class_timetable_for_approval", entityType: "timetable_session", entityId: sessions[0].id, after: { classId: classId || null, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), occurrences: sessions.length } });
+  }
+  return NextResponse.json({ ok: true, publicationStatus: user.role === "teacher" ? "pending" : "published", message: user.role === "teacher" ? "Timetable submitted. It will appear to your assigned students after an administrator or Head of Academics approves it." : "Class timetable published to its assigned students.", session: sessions[0], sessions, createdCount: sessions.length, notifiedCount }, { status: 201 });
 }

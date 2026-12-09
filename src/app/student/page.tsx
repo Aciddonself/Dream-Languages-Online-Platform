@@ -144,6 +144,7 @@ export default async function StudentDashboard() {
         : isNull(timetableSessions.classId),
       isNotNull(timetableSessions.liveStartedAt),
       isNull(timetableSessions.liveEndedAt),
+      eq(timetableSessions.publicationStatus, "published"),
       gt(timetableSessions.endsAt, new Date())
     ))
     .limit(1);
@@ -166,6 +167,7 @@ export default async function StudentDashboard() {
         ? or(eq(timetableSessions.classId, enrollment.classId), isNull(timetableSessions.classId))
         : isNull(timetableSessions.classId),
       gt(timetableSessions.endsAt, new Date()),
+      eq(timetableSessions.publicationStatus, "published"),
       isNull(timetableSessions.liveEndedAt)
     ))
     .orderBy(timetableSessions.startsAt)

@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 const nav = [
   { href: "/admin", label: "Dashboard", icon: "🏠" },
   { href: "/admin/calendar", label: "Calendar", icon: "🗓️" },
+  { href: "/admin/timetable-approvals", label: "Timetable approvals", icon: "⏳" },
   { href: "/admin/users", label: "Users", icon: "👥" },
   { href: "/admin/users?role=applicant", label: "Admission applications", icon: "📨" },
   { href: "/admin/volunteers", label: "Teacher applications", icon: "🧑‍🏫" },

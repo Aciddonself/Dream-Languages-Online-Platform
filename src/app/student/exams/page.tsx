@@ -7,8 +7,6 @@ import { classes, enrolments, examAttempts, exams, results } from "@/db/schema";
 import { getStudentExamEligibility } from "@/lib/exam-eligibility";
 import { requireRole } from "@/lib/rbac";
 import { OnlineExam } from "@/components/online-exam";
-import { StudentFeeAccessNotice } from "@/components/student-fee-access-notice";
-import { getStudentFinanceAccess } from "@/lib/student-finance-access";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +24,6 @@ const nav = [
 
 export default async function StudentExamsPage() {
   const user = await requireRole(["student"]);
-  const financeAccess = await getStudentFinanceAccess(user.id);
-  if (!financeAccess.canLearn) return <PortalShell title="Student Portal" nav={nav}><StudentFeeAccessNotice hasFeeSchedule={financeAccess.balanceByCurrency.length > 0} balances={financeAccess.balanceByCurrency} /></PortalShell>;
   const publishedResults = await db.select({ assessmentType: exams.assessmentType }).from(results)
     .innerJoin(exams, eq(results.examId, exams.id)).where(and(eq(results.studentId, user.id), eq(results.published, true)));
   const enrolled = await db.select({ id: classes.id, name: classes.name }).from(enrolments)

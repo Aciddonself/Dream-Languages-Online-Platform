@@ -17,6 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ses
     meetUrl: timetableSessions.meetUrl,
     startsAt: timetableSessions.startsAt,
     endsAt: timetableSessions.endsAt,
+    publicationStatus: timetableSessions.publicationStatus,
   }).from(timetableSessions).where(eq(timetableSessions.id, sessionId)).limit(1);
   if (!session) return NextResponse.json({ error: "Class session not found" }, { status: 404 });
   let meetUrl: URL;
@@ -30,6 +31,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ses
   }
 
   if (user.role === "student") {
+    if (session.publicationStatus !== "published") return NextResponse.json({ error: "This class timetable has not been approved yet" }, { status: 403 });
     const financeAccess = await getStudentFinanceAccess(user.id);
     if (!financeAccess.canLearn) return NextResponse.json({ error: "Clear your fees or ask an administrator to record an access exception before joining classes" }, { status: 403 });
     // If assigned to a specific class, verify enrolment

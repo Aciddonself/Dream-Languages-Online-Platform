@@ -1,9 +1,11 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { auditLogs, feeSchedules, payments, users } from "@/db/schema";
+import { auditLogs, feeSchedules, payments, receipts, users } from "@/db/schema";
 import { recordFeeIncome } from "@/lib/finance-cashbook";
 import { getPesapalTransactionStatus } from "@/lib/pesapal";
+import { notifyPaymentReceiptReady } from "@/lib/payment-receipt-notification";
 
 export async function settlePesapalPayment(reference: string, trackingId: string) {
   const [payment] = await db.select().from(payments).where(and(eq(payments.reference, reference), eq(payments.method, "pesapal"))).limit(1);
@@ -25,7 +27,7 @@ export async function settlePesapalPayment(reference: string, trackingId: string
     return "verification-pending" as const;
   }
 
-  return db.transaction(async (tx: any) => {
+  const result = await db.transaction(async (tx: any) => {
     const [current] = await tx.select().from(payments).where(eq(payments.id, payment.id)).for("update").limit(1);
     if (!current) return "not-found" as const;
     if (current.status === "verified") return "success" as const;
@@ -51,7 +53,14 @@ export async function settlePesapalPayment(reference: string, trackingId: string
       await tx.update(feeSchedules).set({ paid, status: paid >= fee.amount ? "paid" : "partial" }).where(eq(feeSchedules.id, fee.id));
     }
     await recordFeeIncome(tx, { paymentId: current.id, actorId: current.studentId, amount: current.amount, currency: current.currency, method: current.method, reference: current.reference, date: now });
+    const receiptNumber = `DLA-RCPT-${now.getFullYear()}-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+    await tx.insert(receipts).values({ paymentId: current.id, number: receiptNumber }).onConflictDoNothing();
     await tx.insert(auditLogs).values({ actorId: current.studentId, action: "verify_pesapal_payment", entityType: "payment", entityId: current.id, after: { reference, trackingId, amount: current.amount, currency: current.currency, confirmationCode: status.confirmation_code ?? null, paymentMethod: status.payment_method ?? null } });
     return "success" as const;
   });
+  if (result === "success" && payment.studentId) {
+    const [receipt] = await db.select({ number: receipts.number }).from(receipts).where(eq(receipts.paymentId, payment.id)).limit(1);
+    if (receipt) await notifyPaymentReceiptReady(payment.studentId, payment.id, receipt.number);
+  }
+  return result;
 }

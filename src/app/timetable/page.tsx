@@ -36,7 +36,7 @@ export default async function TimetablePage() {
       })
       .from(timetableSessions)
       .leftJoin(classes, eq(timetableSessions.classId, classes.id))
-      .where(gte(timetableSessions.endsAt, new Date()))
+      .where(and(gte(timetableSessions.endsAt, new Date()), eq(timetableSessions.publicationStatus, "published")))
       .orderBy(asc(timetableSessions.startsAt))
       .limit(200),
       db.select({

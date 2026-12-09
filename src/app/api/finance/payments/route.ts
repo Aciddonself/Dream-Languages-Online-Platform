@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { auditLogs, feeSchedules, payments, receipts, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { recordFeeIncome } from "@/lib/finance-cashbook";
+import { notifyPaymentReceiptReady } from "@/lib/payment-receipt-notification";
 
 const submitSchema = z.object({
   amount: z.number().int().positive().max(100_000_000),
@@ -79,10 +80,11 @@ export async function POST(request: Request) {
       await recordFeeIncome(tx, { paymentId: payment.id, actorId: actor.id, amount: input.amount, currency: input.currency, method: input.method, reference });
       await tx.insert(auditLogs).values({ actorId: actor.id, action: "record_manual_fee_payment", entityType: "payment", entityId: payment.id,
         after: { studentId: input.studentId, amount: input.amount, currency: input.currency, method: input.method, reference, receiptNumber } });
-      return { ok: true as const, paymentId: payment.id, receiptNumber };
+      return { ok: true as const, paymentId: payment.id, studentId: input.studentId, receiptNumber };
     });
     if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
-    return NextResponse.json(result, { status: 201 });
+    await notifyPaymentReceiptReady(result.studentId, result.paymentId, result.receiptNumber);
+    return NextResponse.json({ ok: true, paymentId: result.paymentId, receiptNumber: result.receiptNumber }, { status: 201 });
   }
   if (actor.role !== "student") return NextResponse.json({ error: "Finance access required" }, { status: 403 });
 
@@ -200,9 +202,10 @@ export async function PATCH(request: Request) {
     await recordFeeIncome(tx, { paymentId: payment.id, actorId: actor.id, amount: payment.amount, currency: payment.currency, method: payment.method, reference: payment.reference });
     await tx.insert(auditLogs).values({ actorId: actor.id, action: "verify_payment", entityType: "payment", entityId: payment.id,
       before: { status: payment.status }, after: { status: "verified", amount: payment.amount, currency: payment.currency, receiptNumber } });
-    return { ok: true as const, status: "verified", receiptNumber };
+    return { ok: true as const, status: "verified", studentId: payment.studentId, paymentId: payment.id, receiptNumber };
   });
 
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json(result);
+  await notifyPaymentReceiptReady(result.studentId, result.paymentId, result.receiptNumber);
+  return NextResponse.json({ ok: true, status: result.status, receiptNumber: result.receiptNumber });
 }

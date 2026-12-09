@@ -15,6 +15,7 @@ const nav = [
   { href: "/hoc/live-classes", label: "Live Classes", icon: "🎥" },
   { href: "/hoc/attendance", label: "Attendance", icon: "✅" },
   { href: "/hoc/timetable", label: "Timetable", icon: "🗓️" },
+  { href: "/hoc/timetable-approvals", label: "Timetable approvals", icon: "⏳" },
   { href: "/hoc/community", label: "Class discussions", icon: "💬" },
 ];
 

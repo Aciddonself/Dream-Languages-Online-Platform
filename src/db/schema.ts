@@ -262,6 +262,9 @@ export const timetableSessions = pgTable("timetable_sessions", {
   room: text("room"),
   meetUrl: text("meet_url"),
   recurring: boolean("recurring").default(false).notNull(),
+  publicationStatus: varchar("publication_status", { length: 16 }).default("pending").notNull(),
+  approvedBy: uuid("approved_by").references(() => users.id),
+  approvedAt: timestamp("approved_at"),
   liveStartedAt: timestamp("live_started_at"),
   liveEndedAt: timestamp("live_ended_at"),
   teacherCheckInAt: timestamp("teacher_check_in_at"),
@@ -518,6 +521,17 @@ export const studentAccessOverrides = pgTable("student_access_overrides", {
   grantedBy: uuid("granted_by").notNull().references(() => users.id),
   grantedAt: timestamp("granted_at").defaultNow().notNull(),
 });
+
+export const feeDelayRequests = pgTable("fee_delay_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  studentId: uuid("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewNote: text("review_note"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [index("fee_delay_requests_student_status_idx").on(t.studentId, t.status), index("fee_delay_requests_status_created_idx").on(t.status, t.createdAt)]);
 
 export const discounts = pgTable("discounts", {
   id: uuid("id").defaultRandom().primaryKey(),

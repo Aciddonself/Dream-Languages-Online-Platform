@@ -123,8 +123,8 @@ export function AdminSessionCreate({
       }
 
       setSuccess(data.createdCount > 1
-        ? `${data.createdCount} weekly class sessions successfully scheduled.`
-        : "Live class successfully scheduled.");
+        ? `${data.createdCount} weekly class sessions ${data.publicationStatus === "pending" ? "submitted for approval" : "published"}. ${data.message ?? ""}`
+        : data.message ?? "Live class successfully scheduled.");
 
       setCreatedMeetUrl(data.session?.meetUrl ?? "");
 

@@ -49,7 +49,8 @@ export default async function StudentTimetablePage() {
         classIds.length > 0
           ? or(inArray(timetableSessions.classId, classIds), isNull(timetableSessions.classId))
           : isNull(timetableSessions.classId),
-        gt(timetableSessions.endsAt, new Date())
+        gt(timetableSessions.endsAt, new Date()),
+        eq(timetableSessions.publicationStatus, "published")
       )
     )
     .orderBy(asc(timetableSessions.startsAt))

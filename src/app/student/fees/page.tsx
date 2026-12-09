@@ -8,6 +8,8 @@ import { requireRole } from "@/lib/rbac";
 import { StudentPaymentReport } from "@/components/student-payment-report";
 import { PesapalCheckout } from "@/components/pesapal-checkout";
 import { pesapalConfigured } from "@/lib/pesapal";
+import { getStudentFinanceAccess } from "@/lib/student-finance-access";
+import { StudentFeeDelayRequest } from "@/components/student-fee-delay-request";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,7 @@ export default async function StudentFeesPage({ searchParams }: { searchParams: 
     db.select().from(feeSchedules).where(eq(feeSchedules.studentId, user.id)).orderBy(desc(feeSchedules.createdAt)),
     db.select().from(payments).where(and(eq(payments.studentId, user.id), gte(payments.createdAt, user.createdAt))).orderBy(desc(payments.createdAt)),
   ]);
+  const financeAccess = await getStudentFinanceAccess(user.id);
   const currencies = [...new Set([...schedules.map((row) => row.currency), ...paymentRows.map((row) => row.currency)])];
   const totals = currencies.map((currency) => {
     const currencySchedules = schedules.filter((row) => row.currency === currency);
@@ -48,6 +51,7 @@ export default async function StudentFeesPage({ searchParams }: { searchParams: 
       <h1 className="display-font text-3xl font-bold mb-2">Fees and Payments</h1>
       <p className="text-sm opacity-65 mb-5">Payment history is shown from your admission date ({user.createdAt.toLocaleDateString()}). Receipts become available after payment verification.</p>
       {paymentResult === "success" && <p role="status" className="mb-4 rounded-xl border border-emerald-600/30 bg-emerald-500/10 p-3 text-sm">Your payment was verified and applied to your fee schedule. Download the receipt from your payment history.</p>}
+      {schedules.some((fee) => fee.amount > fee.paid) && <p role="status" className="mb-4 rounded-xl border border-amber-600/30 bg-amber-500/10 p-3 text-sm">{financeAccess.canLearn ? "You can continue attending your classes and using learning materials while you clear this balance. The system will notify you five days before the due date and again after the grace period." : "Your learning access is paused because the fee due date and two day grace period have passed. You can request temporary access below by explaining the delay."}</p>}
       {paymentResult === "verification-pending" && <p role="status" className="mb-4 rounded-xl border border-amber-600/30 bg-amber-500/10 p-3 text-sm">The payment provider has not confirmed this payment yet. Your balance will update only after verification. Contact Finance if the amount was charged.</p>}
       {paymentResult === "cancelled" && <p role="status" className="mb-4 rounded-xl border border-amber-600/30 bg-amber-500/10 p-3 text-sm">Checkout was cancelled. No payment was applied to your account.</p>}
       {(paymentResult === "failed" || paymentResult === "invalid" || paymentResult === "not-found") && <p role="status" className="mb-4 rounded-xl border border-red-600/30 bg-red-500/10 p-3 text-sm">Online checkout was not completed. No unverified payment will be applied. You can try again or use the manual payment instructions.</p>}
@@ -74,6 +78,7 @@ export default async function StudentFeesPage({ searchParams }: { searchParams: 
         <StudentPaymentReport currencies={Array.from(new Set<string>(schedules.filter((fee) => fee.amount > fee.paid).map((fee) => fee.currency)))} />
       <PesapalCheckout outstandingUgx={schedules.filter((fee) => fee.currency === "UGX").reduce((sum, fee) => sum + Math.max(0, fee.amount - fee.paid), 0)} configured={pesapalConfigured()} />
       </GlassCard>}
+      {schedules.some((fee) => fee.amount > fee.paid) && <StudentFeeDelayRequest />}
       <GlassCard className="p-5">
         <h2 className="font-semibold mb-3">Payment history</h2>
         {paymentRows.length ? <div className="space-y-2">{paymentRows.map((payment) => (

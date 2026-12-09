@@ -1,8 +1,10 @@
 import { and, asc, eq, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { auditLogs, feeSchedules, payments, users } from "@/db/schema";
+import { auditLogs, feeSchedules, payments, receipts, users } from "@/db/schema";
 import { recordFeeIncome } from "@/lib/finance-cashbook";
+import { notifyPaymentReceiptReady } from "@/lib/payment-receipt-notification";
 
 type VerifyResponse = { status?: string; data?: { status?: string; tx_ref?: string; amount?: number | string; currency?: string } };
 
@@ -63,8 +65,14 @@ export async function GET(request: Request) {
       await tx.update(feeSchedules).set({ paid, status: paid >= fee.amount ? "paid" : "partial" }).where(eq(feeSchedules.id, fee.id));
     }
     await recordFeeIncome(tx, { paymentId: current.id, actorId: current.studentId!, amount: current.amount, currency: current.currency, method: current.method, reference: current.reference, date: now });
+    const receiptNumber = `DLA-RCPT-${now.getFullYear()}-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+    await tx.insert(receipts).values({ paymentId: current.id, number: receiptNumber }).onConflictDoNothing();
     await tx.insert(auditLogs).values({ actorId: current.studentId, action: "verify_flutterwave_payment", entityType: "payment", entityId: current.id, after: { txRef, transactionId, amount: current.amount, currency: current.currency } });
     return "success" as const;
   });
+  if (result === "success" && payment.studentId) {
+    const [receipt] = await db.select({ number: receipts.number }).from(receipts).where(eq(receipts.paymentId, payment.id)).limit(1);
+    if (receipt) await notifyPaymentReceiptReady(payment.studentId, payment.id, receipt.number);
+  }
   return returnTo(result);
 }

@@ -45,7 +45,8 @@ async function myNotifications(user: Viewer): Promise<SectionData> {
 async function calendar(user: Viewer): Promise<SectionData> {
   const ids = ["super_admin", "admin", "finance"].includes(user.role) ? null : await myClassIds(user);
   const filter = ids === null ? undefined : ids.length ? inArray(timetableSessions.classId, ids) : sql`false`;
-  const list = await db.select().from(timetableSessions).where(and(gte(timetableSessions.endsAt, new Date()), filter)).orderBy(timetableSessions.startsAt).limit(60);
+  const publicationFilter = user.role === "student" ? eq(timetableSessions.publicationStatus, "published") : undefined;
+  const list = await db.select().from(timetableSessions).where(and(gte(timetableSessions.endsAt, new Date()), publicationFilter, filter)).orderBy(timetableSessions.startsAt).limit(60);
   const rows: SectionRow[] = list.map((s) => ({ title: s.title, detail: `${when(s.startsAt)}${s.room ? ` · ${s.room}` : ""}`, status: s.meetUrl ? "Live link ready" : "Scheduled" }));
   if (user.role === "finance") {
     const due = await db.select().from(feeSchedules).where(gte(feeSchedules.dueDate, today())).orderBy(feeSchedules.dueDate).limit(40);

@@ -94,7 +94,8 @@ export default async function DepartmentDetailPage({
         .where(
           and(
             sql`${timetableSessions.classId} IN ${classIds}`,
-            gt(timetableSessions.endsAt, new Date())
+            gt(timetableSessions.endsAt, new Date()),
+            eq(timetableSessions.publicationStatus, "published")
           )
         )
         .orderBy(asc(timetableSessions.startsAt))
