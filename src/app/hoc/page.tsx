@@ -4,10 +4,11 @@ import { GlassCard, GlassButton } from "@/components/ui/glass";
 import { AdminSessionCreate } from "@/components/admin-session-create";
 import { db } from "@/db";
 import { classes, departments, exams, timetableSessions, users } from "@/db/schema";
-import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { formatSchoolDateTime } from "@/lib/school-time";
 import { MailAccessCard } from "@/components/mail-access-card";
+import { WeeklyClassTimetable, type WeeklyClass } from "@/components/weekly-class-timetable";
 
 const nav = [
   { href: "/hoc", label: "Dashboard", icon: "🏠" },
@@ -56,9 +57,16 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
       endsAt: timetableSessions.endsAt,
       classId: timetableSessions.classId,
       meetUrl: timetableSessions.meetUrl,
+      room: timetableSessions.room,
+      deliveryMode: timetableSessions.deliveryMode,
       liveStartedAt: timetableSessions.liveStartedAt,
       liveEndedAt: timetableSessions.liveEndedAt,
-    }).from(timetableSessions).where(gt(timetableSessions.endsAt, new Date())).orderBy(asc(timetableSessions.startsAt)).limit(10),
+      className: classes.name,
+      teacherName: users.displayName,
+      publicationStatus: timetableSessions.publicationStatus,
+    }).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id)).leftJoin(users, eq(timetableSessions.teacherId, users.id))
+      .where(and(gt(timetableSessions.startsAt, new Date()), sql`${timetableSessions.startsAt} <= ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}`))
+      .orderBy(asc(timetableSessions.startsAt)).limit(100),
   ]);
 
   return (
@@ -67,7 +75,7 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="display-font text-3xl font-bold">Head of Languages & Academics</h1>
-          <p className="text-sm opacity-60">Welcome, {greetingName}. Supervise language departments, schedule Google Meet live classes, and manage academic progress.</p>
+          <p className="text-sm opacity-60">Welcome, {greetingName}. Supervise language departments, review weekly timetables, and manage academic progress.</p>
         </div>
         <div className="flex items-center gap-2">
           <Link href="/hoc/live-classes">
@@ -77,6 +85,12 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
           </Link>
         </div>
       </div>
+
+      <WeeklyClassTimetable sessions={upcomingSessions.map((session): WeeklyClass => ({
+        id: session.id, title: session.title, startsAt: session.startsAt, endsAt: session.endsAt,
+        deliveryMode: session.deliveryMode as "online" | "physical", room: session.room, meetUrl: session.meetUrl,
+        className: session.className, teacherName: session.teacherName, publicationStatus: session.publicationStatus,
+      }))} href="/hoc/timetable" />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <GlassCard className="p-5">
@@ -102,14 +116,14 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
         <div className="flex items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2">
             <span className="text-xl">🎥</span>
-            <h2 className="font-semibold text-lg">Schedule Live Class with Google Meet</h2>
+            <h2 className="font-semibold text-lg">Create a class timetable</h2>
           </div>
           <Link href="/hoc/live-classes" className="text-xs text-indigo-400 underline hover:text-indigo-300">
             View all live classes ↗
           </Link>
         </div>
         <p className="mb-4 text-sm opacity-70">
-          Schedule language sessions in the school timetable. Automatically generate or add a Google Meet link so students can join directly.
+          Set the agreed class day, date, time and format for one dedicated class. The timetable is sent for approval first. Add a Google Meet link separately after an online timetable is approved.
         </p>
         <AdminSessionCreate
           departments={allDepts}
@@ -117,17 +131,17 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
         />
       </GlassCard>
 
-      {/* Upcoming Live Sessions */}
+      {/* Upcoming online meetings */}
       <GlassCard className="mt-5 p-6" strong>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="font-semibold">Upcoming Sessions & Live Status</h2>
+          <h2 className="font-semibold">Online Google Meet sessions</h2>
           <Link href="/hoc/live-classes" className="text-xs text-indigo-400 underline">
-            Manage Live Sessions
+            Manage Online Sessions
           </Link>
         </div>
-        {upcomingSessions.length ? (
+        {upcomingSessions.filter((session) => session.deliveryMode === "online" && session.meetUrl).length ? (
           <ul className="space-y-2 text-sm">
-            {upcomingSessions.map((session) => {
+            {upcomingSessions.filter((session) => session.deliveryMode === "online" && session.meetUrl).map((session) => {
               const isLive = Boolean(session.liveStartedAt && !session.liveEndedAt);
               return (
                 <li
@@ -159,7 +173,7 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
             })}
           </ul>
         ) : (
-          <p className="text-sm opacity-65">No upcoming sessions are scheduled.</p>
+          <p className="text-sm opacity-65">No online meeting links have been scheduled this week. Set the class timetable first, then attach a Meet link to online classes.</p>
         )}
       </GlassCard>
 

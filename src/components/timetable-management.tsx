@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { TeacherMeetingLink } from "@/components/teacher-meeting-link";
 
 export type ManagedSession = {
-  id: string; title: string; startsAt: string; endsAt: string; room: string | null; meetUrl: string | null;
+  id: string; title: string; startsAt: string; endsAt: string; room: string | null; meetUrl: string | null; deliveryMode: "online" | "physical";
   classId: string | null; className: string | null; teacherName: string | null; publicationStatus: string;
 };
 export type ManagedClass = { id: string; name: string; teacherName: string | null };
@@ -45,7 +46,7 @@ export function TimetableManagement({ sessions, classes }: { sessions: ManagedSe
         title: form.get("title"), classId,
         startsAt: eatDateTime(String(form.get("date")), String(form.get("time"))),
         endsAt: eatDateTime(String(form.get("date")), String(form.get("time")), Number(form.get("durationMinutes"))),
-        durationMinutes: Number(form.get("durationMinutes")), room: form.get("room"), meetUrl: form.get("meetUrl"), publicationStatus,
+        durationMinutes: Number(form.get("durationMinutes")), room: form.get("room"), deliveryMode: form.get("deliveryMode"), publicationStatus,
       }) });
       const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error ?? "Could not update timetable.");
@@ -82,14 +83,15 @@ export function TimetableManagement({ sessions, classes }: { sessions: ManagedSe
           <label className="grid gap-1 text-sm font-semibold">Date<input className="glass rounded-xl px-3 py-2" type="date" name="date" defaultValue={date} required /></label>
           <label className="grid gap-1 text-sm font-semibold">Start time<input className="glass rounded-xl px-3 py-2" type="time" name="time" min="08:00" max="19:30" step={900} defaultValue={time} required /></label>
           <label className="grid gap-1 text-sm font-semibold">Duration<select className="glass rounded-xl px-3 py-2" name="durationMinutes" defaultValue={duration}>{[60, 90, 120, 150, 180, 240].map((value) => <option key={value} value={value}>{value / 60} {value === 60 ? "hour" : "hours"}</option>)}</select></label>
-          <label className="grid gap-1 text-sm font-semibold">Room or class mode<input className="glass rounded-xl px-3 py-2" name="room" defaultValue={session.room ?? ""} maxLength={160} /></label>
-          <label className="grid gap-1 text-sm font-semibold md:col-span-2">Meeting URL<input className="glass rounded-xl px-3 py-2" type="url" name="meetUrl" defaultValue={session.meetUrl ?? ""} required /></label>
+          <label className="grid gap-1 text-sm font-semibold">Class format<select className="glass rounded-xl px-3 py-2" name="deliveryMode" defaultValue={session.deliveryMode}><option value="physical">Physical</option><option value="online">Online</option></select></label>
+          <label className="grid gap-1 text-sm font-semibold">Room or location<input className="glass rounded-xl px-3 py-2" name="room" defaultValue={session.room ?? ""} maxLength={160} /></label>
           <label className="grid gap-1 text-sm font-semibold">Publication<select className="glass rounded-xl px-3 py-2" name="publicationStatus" defaultValue={session.publicationStatus === "published" ? "published" : "unpublished"}><option value="published">Publish to website and class portals</option><option value="unpublished">Keep hidden from website and portals</option></select></label>
           <div className="flex items-end gap-2"><button className="btn-glass rounded-xl px-4 py-2 font-semibold" disabled={busy === session.id}>{busy === session.id ? "Saving…" : "Save timetable"}</button><button className="btn-glass rounded-xl px-4 py-2" type="button" onClick={() => setEditing("")}>Cancel</button></div>
         </form> : <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0"><h3 className="font-semibold">{session.title}</h3><p className="text-sm opacity-70">{session.className ?? "Class missing"} · {session.teacherName ?? "Teacher missing"} · {new Date(session.startsAt).toLocaleString("en-UG", { timeZone: timezone })} to {new Date(session.endsAt).toLocaleTimeString("en-UG", { timeZone: timezone, hour: "2-digit", minute: "2-digit" })} EAT</p><p className={`mt-1 text-xs font-bold ${session.publicationStatus === "published" ? "text-emerald-700" : "text-amber-700"}`}>{session.publicationStatus === "published" ? "Published on website and class portal" : `Hidden · ${session.publicationStatus}`}{ended ? " · ended" : ""}</p></div>
+          <div className="min-w-0"><h3 className="font-semibold">{session.title}</h3><p className="text-sm opacity-70">{session.className ?? "Class missing"} · {session.teacherName ?? "Teacher missing"} · {new Date(session.startsAt).toLocaleString("en-UG", { timeZone: timezone })} to {new Date(session.endsAt).toLocaleTimeString("en-UG", { timeZone: timezone, hour: "2-digit", minute: "2-digit" })} EAT</p><p className="mt-1 text-xs font-semibold">{session.deliveryMode === "online" ? "Online class" : "Physical class"}{session.room ? ` · ${session.room}` : ""}{session.deliveryMode === "online" && session.meetUrl ? " · Google Meet added" : session.deliveryMode === "online" ? " · Meet link not added yet" : ""}</p><p className={`mt-1 text-xs font-bold ${session.publicationStatus === "published" ? "text-emerald-700" : "text-amber-700"}`}>{session.publicationStatus === "published" ? "Published on website and class portal" : `Hidden · ${session.publicationStatus}`}{ended ? " · ended" : ""}</p></div>
           <div className="flex gap-2"><button type="button" disabled={busy === session.id || ended} title={ended ? "Past sessions are read only" : "Edit class, time, duration, link or publication"} className="btn-glass rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-40" onClick={() => { setError(""); setEditing(session.id); }}>Edit</button><button type="button" disabled={busy === session.id} className="btn-glass rounded-xl border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-40" onClick={() => void remove(session)}>{busy === session.id ? "Working…" : "Delete from website"}</button></div>
         </div>}
+        {!editing && session.deliveryMode === "online" && !session.meetUrl && <TeacherMeetingLink sessionId={session.id} />}
       </article>;
     }) : <p className="rounded-xl border border-[var(--border)] p-4 text-sm opacity-70">No timetable entries exist yet.</p>}
   </section>;

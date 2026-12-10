@@ -34,6 +34,7 @@ export default async function StudentTimetablePage() {
       startsAt: timetableSessions.startsAt,
       endsAt: timetableSessions.endsAt,
       room: timetableSessions.room,
+      deliveryMode: timetableSessions.deliveryMode,
       className: classes.name,
       departmentName: departments.name,
       flagEmoji: departments.flagEmoji,
@@ -58,7 +59,7 @@ export default async function StudentTimetablePage() {
     <PortalShell title="Student Timetable" nav={nav}>
       <h1 className="display-font mb-2 text-3xl font-bold">My Timetable & Live Classes</h1>
       <p className="mb-5 text-sm opacity-70">
-        Your scheduled language classes and live Google Meet sessions. When a class is live, click Join to enter the video call.
+        Your approved classes for assigned language levels, with dates, times, and physical or online format.
       </p>
 
       <div className="grid gap-3">
@@ -88,16 +89,17 @@ export default async function StudentTimetablePage() {
                         LIVE NOW ON GOOGLE MEET
                       </span>
                     )}
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold ${session.deliveryMode === "online" ? "bg-blue-500/15 text-blue-700" : "bg-amber-500/15 text-amber-800"}`}>{session.deliveryMode === "online" ? "Online" : "Physical"}</span>
                   </div>
                   <h2 className="font-semibold text-lg">{session.title}</h2>
                   <p className="text-sm opacity-70">
-                    {session.className ?? "Open Language Session"} ·{" "}
+                  {session.className ?? "Open Language Session"} ·{" "}
                     {formatSchoolDate(session.startsAt)} · {formatSchoolTime(session.startsAt)} to {formatSchoolTime(session.endsAt)}
                     {session.room ? ` · ${session.room}` : ""}
                   </p>
                 </div>
                 <div>
-                  {session.hasMeeting ? (
+                  {session.deliveryMode === "online" && session.hasMeeting ? (
                     <a
                       href={`/api/portal/sessions/${session.id}/join`}
                       className={`rounded-xl px-5 py-2.5 font-bold text-sm shadow flex items-center gap-2 transition-all ${
@@ -109,9 +111,7 @@ export default async function StudentTimetablePage() {
                       <span>🎥</span>
                       <span>{isLive ? "Join Live Class" : "Join Class"}</span>
                     </a>
-                  ) : (
-                    <span className="text-sm opacity-60">Meeting link not yet available</span>
-                  )}
+                  ) : session.deliveryMode === "physical" ? <span className="text-sm opacity-70">Attend in person</span> : <span className="text-sm opacity-60">Online meeting link not yet available</span>}
                 </div>
               </GlassCard>
             );

@@ -15,6 +15,8 @@ export async function GET(request: Request) {
   const now = new Date();
   let sentCount = 0;
   let failedCount = 0;
+  let portalReminders = 0;
+  const emailConfigured = Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL);
 
   const schoolDateParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const today = `${schoolDateParts.find((part) => part.type === "year")?.value}-${schoolDateParts.find((part) => part.type === "month")?.value}-${schoolDateParts.find((part) => part.type === "day")?.value}`;
@@ -45,11 +47,8 @@ export async function GET(request: Request) {
     await db.insert(notifications).values({ userId: studentId, title, body });
   }
 
-  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) {
-    return NextResponse.json({ error: "Email delivery is not configured", feeRemindersProcessed: true }, { status: 503 });
-  }
-
-  for (const minutes of [25, 10]) {
+  // Railway runs this endpoint on a five-minute schedule. Portal reminders still work without email delivery.
+  for (const minutes of [60, 30, 10]) {
     const target = new Date(now.getTime() + minutes * 60_000);
     // Railway scheduled services run at five-minute intervals. This idempotent
     // window catches reminders since the previous run without duplicate mail.
@@ -62,6 +61,8 @@ export async function GET(request: Request) {
       classId: timetableSessions.classId,
       teacherId: timetableSessions.teacherId,
       room: timetableSessions.room,
+      deliveryMode: timetableSessions.deliveryMode,
+      meetUrl: timetableSessions.meetUrl,
     }).from(timetableSessions).where(and(gte(timetableSessions.startsAt, windowStart), lte(timetableSessions.startsAt, target), eq(timetableSessions.publicationStatus, "published")));
     for (const session of sessions) {
       const recipients = session.classId
@@ -74,19 +75,33 @@ export async function GET(request: Request) {
         : undefined;
       const sessionRecipients = [...recipients, ...(teacher ? [teacher] : [])];
       for (const recipient of sessionRecipients) {
-        const result = await sendEmail({
-          to: recipient.email,
-          subject: `Class reminder: ${session.title} begins in ${minutes} minutes`,
-          html: `<p>Hello ${recipient.name ?? "there"},</p><p>This is a reminder that <strong>${session.title}</strong> begins in ${minutes} minutes at ${formatSchoolDateTime(session.startsAt)} (East Africa Time).</p><p>${session.room ? `Location: ${session.room}. ` : ""}Sign in to your Dream Languages Uganda portal and open your timetable to join the class.</p>`,
-          dedupeKey: `class-reminder:${session.id}:${recipient.id}:${minutes}`,
-        });
-        if (result.sent) sentCount++;
-        else failedCount++;
+        const interval = minutes === 60 ? "1 hour" : String(minutes) + " minutes";
+        const title = "Class reminder: " + session.title + " begins in " + interval;
+        const modeText = session.deliveryMode === "online" ? "Online class" : "Physical class";
+        const body = modeText + " begins at " + formatSchoolDateTime(session.startsAt) + " (East Africa Time). "
+          + (session.room ? (session.deliveryMode === "online" ? "Platform: " : "Location: ") + session.room + ". " : "")
+          + (session.deliveryMode === "online" ? session.meetUrl ? "Open your portal timetable to join Google Meet." : "The Google Meet link will appear in your timetable when it is ready." : "Open your portal timetable for the class location.");
+        const [alreadyNotified] = await db.select({ id: notifications.id }).from(notifications)
+          .where(and(eq(notifications.userId, recipient.id), eq(notifications.title, title), eq(notifications.body, body))).limit(1);
+        if (!alreadyNotified) {
+          await db.insert(notifications).values({ userId: recipient.id, title, body });
+          portalReminders++;
+        }
+        if (emailConfigured) {
+          const result = await sendEmail({
+            to: recipient.email,
+            subject: title,
+            html: "<p>Hello " + (recipient.name ?? "there") + ",</p><p><strong>" + session.title + "</strong> begins in " + interval + ", at " + formatSchoolDateTime(session.startsAt) + " (East Africa Time).</p><p>" + body + "</p><p>Dream Languages Uganda</p>",
+            dedupeKey: "class-reminder:" + session.id + ":" + recipient.id + ":" + minutes,
+          });
+          if (result.sent) sentCount++;
+          else failedCount++;
+        }
       }
     }
   }
 
-  if (now.getUTCDate() === 1 && now.getUTCHours() === 3 && now.getUTCMinutes() < 5) {
+  if (emailConfigured && now.getUTCDate() === 1 && now.getUTCHours() === 3 && now.getUTCMinutes() < 5) {
     const month = now.toISOString().slice(0, 7);
     const eligibleStudents = await db.select({
       id: users.id,
@@ -146,5 +161,5 @@ export async function GET(request: Request) {
       else failedCount++;
     }
   }
-  return NextResponse.json({ ok: failedCount === 0, sentCount, failedCount });
+  return NextResponse.json({ ok: failedCount === 0, sentCount, failedCount, portalReminders, emailConfigured });
 }

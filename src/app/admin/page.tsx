@@ -3,10 +3,11 @@ import { requireRole } from "@/lib/rbac";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard, GlassButton, Badge } from "@/components/ui/glass";
 import { db } from "@/db";
-import { auditLogs, users, departments } from "@/db/schema";
-import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { auditLogs, users, departments, classes, timetableSessions } from "@/db/schema";
+import { and, count, desc, eq, gte, gt, inArray, sql } from "drizzle-orm";
 import { formatSchoolDateTime } from "@/lib/school-time";
 import { MailAccessCard } from "@/components/mail-access-card";
+import { WeeklyClassTimetable, type WeeklyClass } from "@/components/weekly-class-timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,14 @@ export default async function AdminDashboard() {
     return { label: new Intl.DateTimeFormat("en-UG", { month: "short", timeZone: "Africa/Kampala" }).format(date), total };
   });
   const peakMonthlyAccounts = Math.max(1, ...monthlyStudentAccounts.map((item) => item.total));
+  const timetableRows = await db.select({
+    id: timetableSessions.id, title: timetableSessions.title, startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt,
+    deliveryMode: timetableSessions.deliveryMode, room: timetableSessions.room, meetUrl: timetableSessions.meetUrl,
+    publicationStatus: timetableSessions.publicationStatus, className: classes.name, teacherName: users.displayName,
+  }).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id))
+    .leftJoin(users, eq(timetableSessions.teacherId, users.id))
+    .where(and(gt(timetableSessions.startsAt, new Date()), sql`${timetableSessions.startsAt} <= ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}`, eq(timetableSessions.publicationStatus, "published")))
+    .orderBy(timetableSessions.startsAt).limit(200);
 
   const stats = [
     { label: "Total Students", value: studentCount.c, color: "var(--brand-primary)" },
@@ -81,6 +90,12 @@ export default async function AdminDashboard() {
           <Link className="btn-glass btn-glass-primary inline-flex items-center px-4 py-2" href="/admin/users">Create user</Link>
         </div>
       </div>
+
+      <WeeklyClassTimetable sessions={timetableRows.map((session): WeeklyClass => ({
+        id: session.id, title: session.title, startsAt: session.startsAt, endsAt: session.endsAt,
+        deliveryMode: session.deliveryMode as "online" | "physical", room: session.room, meetUrl: session.meetUrl,
+        className: session.className, teacherName: session.teacherName, publicationStatus: session.publicationStatus,
+      }))} href="/admin/timetable" />
 
       {/* Stat cards (Edutera-style) */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">

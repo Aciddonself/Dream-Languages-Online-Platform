@@ -343,6 +343,17 @@ async function updateUserRequest(req: Request) {
       lastName: z.string().trim().min(1).max(100),
       phone: z.string().trim().max(40).optional().or(z.literal("")),
       departmentId: z.string().uuid().optional().or(z.literal("")),
+      address: z.string().trim().max(500).optional().or(z.literal("")),
+      dateOfBirth: z.string().trim().max(10).optional().or(z.literal("")),
+      nationality: z.string().trim().max(100).optional().or(z.literal("")),
+      nextOfKinName: z.string().trim().max(160).optional().or(z.literal("")),
+      nextOfKinRelationship: z.string().trim().max(100).optional().or(z.literal("")),
+      nextOfKinPhone: z.string().trim().max(40).optional().or(z.literal("")),
+      nextOfKinAddress: z.string().trim().max(500).optional().or(z.literal("")),
+      studyFormat: z.string().trim().max(32).optional().or(z.literal("")),
+      studyDurationMonths: z.number().int().min(0).max(60).nullable().optional(),
+      requestedIntake: z.string().trim().max(64).optional().or(z.literal("")),
+      isInternational: z.boolean().optional(),
     }),
     z.object({ userId: z.string().uuid(), action: z.literal("permanently_delete"), confirmation: z.literal("PERMANENTLY DELETE") }),
     z.object({
@@ -535,6 +546,12 @@ async function updateUserRequest(req: Request) {
         .where(and(eq(departments.id, action.departmentId), eq(departments.isLanguage, true), isNull(departments.deletedAt))).limit(1);
       if (!department) return NextResponse.json({ error: "Choose an active language department." }, { status: 400 });
     }
+    if (action.dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(action.dateOfBirth)) {
+      return NextResponse.json({ error: "Enter the date of birth as a valid calendar date." }, { status: 400 });
+    }
+    if (!/^(student|applicant)$/.test(account.role) && (action.studyFormat || action.studyDurationMonths !== undefined || action.requestedIntake || action.isInternational !== undefined)) {
+      return NextResponse.json({ error: "Study plan fields can only be edited for students and applicants." }, { status: 400 });
+    }
     await db.transaction(async (tx: any) => {
       await tx.update(users).set({
         firstName: action.firstName,
@@ -542,6 +559,19 @@ async function updateUserRequest(req: Request) {
         displayName: `${action.firstName} ${action.lastName}`,
         phone: action.phone || null,
         departmentId: action.departmentId || null,
+        address: action.address || null,
+        dateOfBirth: action.dateOfBirth || null,
+        nationality: action.nationality || null,
+        nextOfKinName: action.nextOfKinName || null,
+        nextOfKinRelationship: action.nextOfKinRelationship || null,
+        nextOfKinPhone: action.nextOfKinPhone || null,
+        nextOfKinAddress: action.nextOfKinAddress || null,
+        ...(account.role === "student" || account.role === "applicant" ? {
+          studyFormat: action.studyFormat || null,
+          studyDurationMonths: action.studyDurationMonths ?? null,
+          requestedIntake: action.requestedIntake || null,
+          isInternational: action.isInternational ?? false,
+        } : {}),
         updatedAt: new Date(),
       }).where(eq(users.id, account.id));
       await tx.insert(auditLogs).values({
@@ -549,8 +579,8 @@ async function updateUserRequest(req: Request) {
         action: "edit_user_profile",
         entityType: "user",
         entityId: account.id,
-        before: { firstName: account.firstName, lastName: account.lastName, departmentId: account.departmentId },
-        after: { firstName: action.firstName, lastName: action.lastName, departmentId: action.departmentId || null },
+        before: { firstName: account.firstName, lastName: account.lastName, phone: account.phone, address: account.address, dateOfBirth: account.dateOfBirth, nationality: account.nationality, nextOfKinName: account.nextOfKinName, nextOfKinRelationship: account.nextOfKinRelationship, nextOfKinPhone: account.nextOfKinPhone, nextOfKinAddress: account.nextOfKinAddress, departmentId: account.departmentId, studyFormat: account.studyFormat, studyDurationMonths: account.studyDurationMonths, requestedIntake: account.requestedIntake, isInternational: account.isInternational },
+        after: { firstName: action.firstName, lastName: action.lastName, phone: action.phone || null, address: action.address || null, dateOfBirth: action.dateOfBirth || null, nationality: action.nationality || null, nextOfKinName: action.nextOfKinName || null, nextOfKinRelationship: action.nextOfKinRelationship || null, nextOfKinPhone: action.nextOfKinPhone || null, nextOfKinAddress: action.nextOfKinAddress || null, departmentId: action.departmentId || null, studyFormat: action.studyFormat || null, studyDurationMonths: action.studyDurationMonths ?? null, requestedIntake: action.requestedIntake || null, isInternational: action.isInternational ?? false },
         ip: clientIp(req),
       });
     });

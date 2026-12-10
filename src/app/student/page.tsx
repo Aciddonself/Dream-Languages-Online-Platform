@@ -25,6 +25,7 @@ import {
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { calculateAttendancePercent } from "@/lib/attendance";
 import { getStudentFinanceAccess } from "@/lib/student-finance-access";
+import { WeeklyClassTimetable, type WeeklyClass } from "@/components/weekly-class-timetable";
 import Link from "next/link";
 
 const nav = [
@@ -158,20 +159,22 @@ export default async function StudentDashboard() {
       endsAt: timetableSessions.endsAt,
       meetUrl: timetableSessions.meetUrl,
       room: timetableSessions.room,
+      deliveryMode: timetableSessions.deliveryMode,
       liveStartedAt: timetableSessions.liveStartedAt,
       liveEndedAt: timetableSessions.liveEndedAt,
+      className: classes.name,
     })
     .from(timetableSessions)
+    .leftJoin(classes, eq(timetableSessions.classId, classes.id))
     .where(and(
-      enrollment
-        ? or(eq(timetableSessions.classId, enrollment.classId), isNull(timetableSessions.classId))
-        : isNull(timetableSessions.classId),
-      gt(timetableSessions.endsAt, new Date()),
+      enrolledClassIds.length ? inArray(timetableSessions.classId, enrolledClassIds) : sql`false`,
+      gt(timetableSessions.startsAt, new Date()),
+      sql`${timetableSessions.startsAt} <= ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}`,
       eq(timetableSessions.publicationStatus, "published"),
       isNull(timetableSessions.liveEndedAt)
     ))
     .orderBy(timetableSessions.startsAt)
-    .limit(4);
+    .limit(100);
 
   const hasFeeBalance = feeSummary.some((item) => Number(item.balance) > 0);
   const feeBalanceLabel = feeSummary.map((item) => `${item.currency} ${Number(item.balance).toLocaleString()}`).join(" · ") || "No fee schedule";
@@ -331,6 +334,18 @@ export default async function StudentDashboard() {
           </div>
         </GlassCard>
       </div>
+
+      <WeeklyClassTimetable sessions={upcomingSessions.map((session): WeeklyClass => ({
+        id: session.id,
+        title: session.title,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        deliveryMode: session.deliveryMode as "online" | "physical",
+        room: session.room,
+        meetUrl: session.meetUrl,
+        className: session.className,
+        publicationStatus: "published",
+      }))} href="/student/timetable" />
 
       <GlassCard className="p-5 mb-6" strong>
         <div className="text-sm opacity-70">Official student registration number</div>

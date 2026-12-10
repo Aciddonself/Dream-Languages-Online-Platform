@@ -16,9 +16,10 @@ const schema = z.object({
   endsAt: z.coerce.date(),
   durationMinutes: z.number().int().min(30).max(240),
   room: z.string().trim().max(160).optional(),
-  meetUrl: z.string().trim().url().refine(isSupportedMeetingUrl, "Use a supported class meeting URL"),
+  deliveryMode: z.enum(["online", "physical"]),
+  meetUrl: z.string().trim().url().optional().or(z.literal("")),
   publicationStatus: z.enum(["published", "unpublished"]),
-}).strict().refine((data) => data.endsAt > data.startsAt, { path: ["endsAt"], message: "End time must be after start time" });
+}).strict().refine((data) => data.endsAt > data.startsAt, { path: ["endsAt"], message: "End time must be after start time" }).refine((data) => !data.meetUrl || (data.deliveryMode === "online" && isSupportedMeetingUrl(data.meetUrl)), { path: ["meetUrl"], message: "Only online classes can have a supported meeting link" });
 
 function kampalaClock(date: Date) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
@@ -63,12 +64,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ se
   const [updated] = await db.update(timetableSessions).set({
     title: input.title, classId: schoolClass.id, teacherId: teacher.id,
     startsAt: input.startsAt, endsAt: input.endsAt, room: input.room || null,
-    meetUrl: input.meetUrl, publicationStatus: input.publicationStatus,
+    deliveryMode: input.deliveryMode, meetUrl: input.deliveryMode === "online" ? input.meetUrl || null : null, publicationStatus: input.publicationStatus,
     approvedBy: actor.id, approvedAt: new Date(),
   }).where(eq(timetableSessions.id, existing.id)).returning({ id: timetableSessions.id });
   await db.insert(auditLogs).values({ actorId: actor.id, action: "update_class_timetable", entityType: "timetable_session", entityId: updated.id,
-    before: { title: existing.title, classId: existing.classId, startsAt: existing.startsAt, endsAt: existing.endsAt, meetUrl: existing.meetUrl, publicationStatus: existing.publicationStatus },
-    after: { title: input.title, classId: schoolClass.id, teacherId: teacher.id, startsAt: input.startsAt, endsAt: input.endsAt, meetUrl: input.meetUrl, publicationStatus: input.publicationStatus } });
+    before: { title: existing.title, classId: existing.classId, startsAt: existing.startsAt, endsAt: existing.endsAt, deliveryMode: existing.deliveryMode, meetUrl: existing.meetUrl, publicationStatus: existing.publicationStatus },
+    after: { title: input.title, classId: schoolClass.id, teacherId: teacher.id, startsAt: input.startsAt, endsAt: input.endsAt, deliveryMode: input.deliveryMode, meetUrl: input.deliveryMode === "online" ? input.meetUrl || null : null, publicationStatus: input.publicationStatus } });
   if (input.publicationStatus === "published" && schoolClass.id) {
     try { await notifySchoolAudience({ title: `Timetable updated: ${input.title}`, body: `Your class schedule has been updated for ${input.startsAt.toLocaleString("en-UG", { timeZone: "Africa/Kampala" })}.`, audience: "class", classId: schoolClass.id }); }
     catch (error) { console.error("Timetable was updated, but notification delivery failed", error); }

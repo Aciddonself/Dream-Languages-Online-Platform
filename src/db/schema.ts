@@ -261,6 +261,7 @@ export const timetableSessions = pgTable("timetable_sessions", {
   endsAt: timestamp("ends_at").notNull(),
   room: text("room"),
   meetUrl: text("meet_url"),
+  deliveryMode: varchar("delivery_mode", { length: 16 }).default("physical").notNull(),
   recurring: boolean("recurring").default(false).notNull(),
   publicationStatus: varchar("publication_status", { length: 16 }).default("pending").notNull(),
   approvedBy: uuid("approved_by").references(() => users.id),

@@ -15,11 +15,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ses
     classId: timetableSessions.classId,
     teacherId: timetableSessions.teacherId,
     meetUrl: timetableSessions.meetUrl,
+    deliveryMode: timetableSessions.deliveryMode,
     startsAt: timetableSessions.startsAt,
     endsAt: timetableSessions.endsAt,
     publicationStatus: timetableSessions.publicationStatus,
   }).from(timetableSessions).where(eq(timetableSessions.id, sessionId)).limit(1);
   if (!session) return NextResponse.json({ error: "Class session not found" }, { status: 404 });
+  if (session.deliveryMode !== "online") return NextResponse.json({ error: "This is a physical class and has no online meeting link." }, { status: 409 });
   let meetUrl: URL;
   try {
     meetUrl = new URL(session.meetUrl ?? "");

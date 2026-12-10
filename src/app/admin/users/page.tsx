@@ -17,7 +17,7 @@ import { AdminStudentStudyMode } from "@/components/admin-student-study-mode";
 import { AdminUserArchiveButton, AdminUserPermanentDelete } from "@/components/admin-user-delete-actions";
 import { and, asc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
-import { classes, departments, enrolments, users } from "@/db/schema";
+import { classes, departments, enrolments, levels, users } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -84,12 +84,18 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
       status: users.status,
       registrationNumber: users.registrationNumber,
       address: users.address,
+      dateOfBirth: users.dateOfBirth,
+      nationality: users.nationality,
       nextOfKinName: users.nextOfKinName,
+      nextOfKinRelationship: users.nextOfKinRelationship,
       nextOfKinPhone: users.nextOfKinPhone,
+      nextOfKinAddress: users.nextOfKinAddress,
       studyFormat: users.studyFormat,
       studyDurationMonths: users.studyDurationMonths,
       studyMode: users.studyMode,
       requestedIntake: users.requestedIntake,
+      isInternational: users.isInternational,
+      createdAt: users.createdAt,
       avatarStorageKey: users.avatarStorageKey,
       documentStampedAt: users.documentStampedAt,
       documentStamperName: users.documentStamperName,
@@ -101,14 +107,16 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
     .orderBy(asc(users.registrationNumber), asc(users.createdAt));
   const studentIds = all.filter((account) => account.role === "student").map((account) => account.id);
   const studentEnrollments = studentIds.length
-    ? await db.select({ studentId: enrolments.studentId, classId: enrolments.classId })
+    ? await db.select({ studentId: enrolments.studentId, classId: enrolments.classId, className: classes.name, levelName: levels.name, classDepartmentName: departments.name, teacherName: users.displayName })
       .from(enrolments).innerJoin(classes, eq(enrolments.classId, classes.id))
+      .leftJoin(levels, eq(classes.levelId, levels.id)).leftJoin(departments, eq(classes.departmentId, departments.id))
+      .leftJoin(users, eq(classes.teacherId, users.id))
       .where(and(inArray(enrolments.studentId, studentIds), eq(enrolments.status, "active"), isNull(classes.deletedAt)))
       .orderBy(asc(enrolments.enrolledAt), asc(enrolments.id))
     : [];
-  const classByStudent = new Map<string, string>();
+  const classByStudent = new Map<string, typeof studentEnrollments[number]>();
   for (const enrollment of studentEnrollments) {
-    if (!classByStudent.has(enrollment.studentId)) classByStudent.set(enrollment.studentId, enrollment.classId);
+    if (!classByStudent.has(enrollment.studentId)) classByStudent.set(enrollment.studentId, enrollment);
   }
   return (
     <PortalShell title="User Management" nav={nav}>
@@ -191,6 +199,31 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                           <div className="col-span-2 min-w-0"><dt className="font-semibold opacity-60">Address</dt><dd className="break-words">{u.address ?? "Not provided"}</dd></div>
                         </dl>
                       )}
+                      <details className="mt-2 rounded-lg border border-[var(--border)] p-2 text-xs">
+                        <summary className="cursor-pointer font-semibold">View full profile and school details</summary>
+                        <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                          <div><dt className="font-semibold opacity-60">Email</dt><dd className="break-all">{u.email}</dd></div>
+                          <div><dt className="font-semibold opacity-60">Phone</dt><dd>{u.phone ?? "Not provided"}</dd></div>
+                          <div><dt className="font-semibold opacity-60">Date of birth</dt><dd>{u.dateOfBirth ?? "Not provided"}</dd></div>
+                          <div><dt className="font-semibold opacity-60">Nationality</dt><dd>{u.nationality ?? "Not provided"}</dd></div>
+                          <div><dt className="font-semibold opacity-60">Status</dt><dd>{u.status}</dd></div>
+                          <div><dt className="font-semibold opacity-60">Registered on</dt><dd>{new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeZone: "Africa/Kampala" }).format(u.createdAt)}</dd></div>
+                          <div className="sm:col-span-2"><dt className="font-semibold opacity-60">Home address</dt><dd className="break-words">{u.address ?? "Not provided"}</dd></div>
+                          <div><dt className="font-semibold opacity-60">Next of kin</dt><dd>{u.nextOfKinName ?? "Not provided"}{u.nextOfKinRelationship ? ` · ${u.nextOfKinRelationship}` : ""}</dd></div>
+                          <div><dt className="font-semibold opacity-60">Next of kin phone</dt><dd>{u.nextOfKinPhone ?? "Not provided"}</dd></div>
+                          <div className="sm:col-span-2"><dt className="font-semibold opacity-60">Next of kin address</dt><dd className="break-words">{u.nextOfKinAddress ?? "Not provided"}</dd></div>
+                          <div><dt className="font-semibold opacity-60">Language department</dt><dd>{u.departmentName ?? "Not assigned"}</dd></div>
+                          {u.role === "student" && <>
+                            <div><dt className="font-semibold opacity-60">Current class and level</dt><dd>{classByStudent.get(u.id) ? `${classByStudent.get(u.id)?.className} · ${classByStudent.get(u.id)?.levelName ?? "Level not set"}` : "Not assigned"}</dd></div>
+                            <div><dt className="font-semibold opacity-60">Class teacher</dt><dd>{classByStudent.get(u.id)?.teacherName ?? "Not assigned"}</dd></div>
+                            <div><dt className="font-semibold opacity-60">Study mode</dt><dd>{u.studyMode ?? "Not specified"}</dd></div>
+                            <div><dt className="font-semibold opacity-60">Study format and duration</dt><dd>{u.studyFormat ?? "Not specified"} · {u.studyDurationMonths === 0 ? "Full level" : u.studyDurationMonths ? `${u.studyDurationMonths} months` : "Duration not set"}</dd></div>
+                            <div><dt className="font-semibold opacity-60">Requested intake</dt><dd>{u.requestedIntake ?? "Not specified"}</dd></div>
+                          </>}
+                          {u.role === "teacher" && <div className="sm:col-span-2"><dt className="font-semibold opacity-60">Assigned classes</dt><dd>{(assignedClassIdsByTeacher.get(u.id) ?? []).map((id) => classOptions.find((item) => item.id === id)?.name).filter(Boolean).join(", ") || "Not assigned"}</dd></div>}
+                        </dl>
+                        <div className="mt-2 text-xs font-semibold">Use the Edit user controls on this record to correct profile details. Class and level assignments remain in the class column.</div>
+                      </details>
                     </div>
                   </div>
                 </td>
@@ -198,7 +231,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                 <td className="p-3">{u.departmentName ?? <span className="opacity-50">Not assigned</span>}</td>
                 <td className="p-3">{u.role === "student" ? <AdminStudentStudyMode userId={u.id} studyMode={u.studyMode} /> : u.role === "applicant" ? u.studyMode === "online" ? "Online" : u.studyMode === "physical" ? "Physical" : <span className="opacity-50">Not specified</span> : <span className="opacity-50">Not applicable</span>}</td>
                 <td className="p-3">{(u.role === "teacher" || u.role === "student") && u.status !== "archived"
-                  ? <AdminUserClassAssignment userId={u.id} role={u.role} departmentId={u.departmentId} assignedClassId={u.role === "student" ? classByStudent.get(u.id) ?? "" : ""} assignedClassIds={u.role === "teacher" ? assignedClassIdsByTeacher.get(u.id) ?? [] : []} departments={languageDepartments} classes={classOptions} />
+                  ? <AdminUserClassAssignment userId={u.id} role={u.role} departmentId={u.departmentId} assignedClassId={u.role === "student" ? classByStudent.get(u.id)?.classId ?? "" : ""} assignedClassIds={u.role === "teacher" ? assignedClassIdsByTeacher.get(u.id) ?? [] : []} departments={languageDepartments} classes={classOptions} />
                   : <span className="opacity-50">Not applicable</span>}</td>
                 <td className="p-3 opacity-70">{u.email}</td>
                         <td className="p-3">
@@ -207,7 +240,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                             : u.role}
                         </td>
                         <td className="p-3"><AdminUserStatus userId={u.id} status={u.status} isSelf={u.id === actor.id} /></td>
-                        <td className="p-3"><div className="grid min-w-64 gap-2"><AdminUserEdit user={{ id: u.id, firstName: u.firstName, lastName: u.lastName, phone: u.phone, departmentId: u.departmentId }} departments={languageDepartments} departmentLocked={["student", "teacher"].includes(u.role)} disabled={u.id === actor.id || (actor.role === "admin" && ["admin", "super_admin"].includes(u.role))} /><AdminUserArchiveButton userId={u.id} name={u.displayName ?? u.email} isSelf={u.id === actor.id} archived={u.status === "archived"} />{includeArchived && <AdminUserPermanentDelete userId={u.id} email={u.email} canDelete={actor.role === "super_admin" || (actor.role === "admin" && !["admin", "super_admin"].includes(u.role))} />}</div></td>
+                        <td className="p-3"><div className="grid min-w-64 gap-2"><AdminUserEdit user={{ id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, phone: u.phone, departmentId: u.departmentId, address: u.address, dateOfBirth: u.dateOfBirth, nationality: u.nationality, nextOfKinName: u.nextOfKinName, nextOfKinRelationship: u.nextOfKinRelationship, nextOfKinPhone: u.nextOfKinPhone, nextOfKinAddress: u.nextOfKinAddress, studyFormat: u.studyFormat, studyDurationMonths: u.studyDurationMonths, requestedIntake: u.requestedIntake, isInternational: u.isInternational }} departments={languageDepartments} departmentLocked={["student", "teacher"].includes(u.role)} disabled={u.id === actor.id || (actor.role === "admin" && ["admin", "super_admin"].includes(u.role))} /><AdminUserArchiveButton userId={u.id} name={u.displayName ?? u.email} isSelf={u.id === actor.id} archived={u.status === "archived"} />{includeArchived && <AdminUserPermanentDelete userId={u.id} email={u.email} canDelete={actor.role === "super_admin" || (actor.role === "admin" && !["admin", "super_admin"].includes(u.role))} />}</div></td>
                         <td className="p-3">{u.id === actor.id ? "Use administrator recovery" : <AdminUserCredentials userId={u.id} />}</td>
                 <td className="p-3">{["super_admin", "admin"].includes(u.role) ? u.id !== actor.id && <AdminUserMfaReset userId={u.id} /> : <span className="opacity-50">Not required</span>}</td>
                 <td className="p-3">{u.role === "applicant" ? <AdminApplicantPromote userId={u.id} /> : "Not applicable"}</td>

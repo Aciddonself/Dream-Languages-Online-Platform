@@ -169,6 +169,13 @@
       "when": 1796807654793,
       "tag": "0023_assignment_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796912992241,
+      "tag": "0024_class_timetable_delivery_mode",
+      "breakpoints": true
     }
   ]
 }

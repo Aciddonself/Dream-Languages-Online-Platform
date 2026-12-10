@@ -15,6 +15,7 @@ const schema = z.object({
   startsAt: z.coerce.date(),
   endsAt: z.coerce.date(),
   room: z.string().trim().max(160).optional(),
+  deliveryMode: z.enum(["online", "physical"]).default("physical"),
   meetUrl: z.string().trim().url().optional().or(z.literal("")),
   recurring: z.boolean().default(false),
   recurrenceCount: z.coerce.number().int().min(2).max(52).default(8),
@@ -22,8 +23,8 @@ const schema = z.object({
 }).refine((data) => data.endsAt > data.startsAt, {
   message: "Session end must be after its start",
   path: ["endsAt"],
-}).refine((data) => !data.meetUrl || isSupportedMeetingUrl(data.meetUrl), {
-  message: "Enter a valid Google Meet link (or an existing configured Jitsi room)",
+}).refine((data) => !data.meetUrl || (data.deliveryMode === "online" && isSupportedMeetingUrl(data.meetUrl)), {
+  message: "Only online classes can have a supported meeting link",
   path: ["meetUrl"],
 });
 
@@ -54,11 +55,8 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const { title, classId, departmentId, teacherId, startsAt, endsAt, room, recurring, recurrenceCount, publishToWebsite } = parsed.data;
-  let meetUrl = parsed.data.meetUrl || "";
-  if (!meetUrl) {
-    return NextResponse.json({ error: "Create a Google Meet link, then paste it into the meeting link field" }, { status: 400 });
-  }
+  const { title, classId, departmentId, teacherId, startsAt, endsAt, room, deliveryMode, recurring, recurrenceCount, publishToWebsite } = parsed.data;
+  const meetUrl = deliveryMode === "online" ? parsed.data.meetUrl || "" : "";
   if (startsAt <= new Date()) {
     return NextResponse.json({ error: "Choose a future start time for the class" }, { status: 400 });
   }
@@ -152,6 +150,7 @@ export async function POST(request: Request) {
       startsAt: occurrence.startsAt,
       endsAt: occurrence.endsAt,
       room: room || null,
+      deliveryMode,
       meetUrl: meetUrl || null,
       recurring,
       publicationStatus: user.role === "teacher" ? "pending" : publishToWebsite ? "published" : "unpublished",
@@ -164,8 +163,8 @@ export async function POST(request: Request) {
   if (user.role !== "teacher" && publishToWebsite) try {
     const startLabel = startsAt.toLocaleString("en-UG", { timeZone: "Africa/Kampala" });
     notifiedCount = await notifySchoolAudience({
-      title: `Class scheduled: ${title}`,
-      body: `${classId ? "Your class" : "A school wide class"} starts ${startLabel}${recurring ? " and continues weekly" : ""}.${meetUrl ? ` Join at ${meetUrl}` : ""}`,
+      title: `Class timetable: ${title}`,
+      body: `${classId ? "Your class" : "A school wide class"} is ${deliveryMode} and starts ${startLabel}${recurring ? " and continues weekly" : ""}.${meetUrl ? " Open your timetable to join the scheduled online class." : " Open your timetable for class time and location."}`,
       audience: classId ? "class" : "all",
       classId: classId || null,
       excludeUserId: user.id,
@@ -176,5 +175,5 @@ export async function POST(request: Request) {
   if (user.role === "teacher") {
     await db.insert(auditLogs).values({ actorId: user.id, action: "submit_class_timetable_for_approval", entityType: "timetable_session", entityId: sessions[0].id, after: { classId: classId || null, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), occurrences: sessions.length } });
   }
-  return NextResponse.json({ ok: true, publicationStatus: user.role === "teacher" ? "pending" : publishToWebsite ? "published" : "unpublished", message: user.role === "teacher" ? "Timetable submitted. It will appear to your assigned students after an administrator or Head of Academics approves it." : publishToWebsite ? "Class timetable published to the public website and its assigned class." : "Timetable saved as hidden. Publish it later from the admin timetable.", session: sessions[0], sessions, createdCount: sessions.length, notifiedCount }, { status: 201 });
+  return NextResponse.json({ ok: true, publicationStatus: user.role === "teacher" ? "pending" : publishToWebsite ? "published" : "unpublished", message: user.role === "teacher" ? "Timetable submitted. It will appear to your assigned students after an administrator or Head of Academics approves it." : publishToWebsite ? "Class timetable published to its assigned class." : "Timetable saved as hidden. Publish it later from the admin timetable.", session: sessions[0], sessions, createdCount: sessions.length, notifiedCount }, { status: 201 });
 }

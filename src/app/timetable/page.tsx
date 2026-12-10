@@ -20,7 +20,7 @@ const dayLabel = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "long", d
 const clock = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 
 export default async function TimetablePage() {
-  let sessions: Array<{ id: string; title: string; startsAt: Date; endsAt: Date; room: string | null; className: string | null }> = [];
+  let sessions: Array<{ id: string; title: string; startsAt: Date; endsAt: Date; room: string | null; deliveryMode: "online" | "physical"; className: string | null }> = [];
   let approvedHolidays: Array<{ id: string; title: string; startsOn: string; endsOn: string | null; details: string | null }> = [];
 
   try {
@@ -32,6 +32,7 @@ export default async function TimetablePage() {
         startsAt: timetableSessions.startsAt,
         endsAt: timetableSessions.endsAt,
         room: timetableSessions.room,
+        deliveryMode: timetableSessions.deliveryMode,
         className: classes.name,
       })
       .from(timetableSessions)
@@ -89,7 +90,7 @@ export default async function TimetablePage() {
                       <div className="font-semibold">{session.title}</div>
                       <div className="text-sm opacity-70 mt-1">{session.className ?? "School session"}</div>
                       <div className="text-sm mt-2">{clock(session.startsAt)} to {clock(session.endsAt)}</div>
-                      {session.room && <div className="text-sm opacity-70 mt-1">{session.room}</div>}
+                      <div className="text-sm opacity-70 mt-1">{session.deliveryMode === "online" ? "Online class" : "Physical class"}{session.room ? ` · ${session.room}` : ""}</div>
                     </GlassCard>
                   ))}
                 </div>
