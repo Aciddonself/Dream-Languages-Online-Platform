@@ -7,6 +7,10 @@ import { calculateAttendanceSummary } from "@/lib/attendance";
 import { createDlaDigitalStampJpeg, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng, type PdfStamp } from "@/lib/pdf";
 import { createReportCardPdf } from "@/lib/report-card-pdf";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const runtime = "nodejs";
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ document: string }> },
@@ -145,7 +149,9 @@ export async function GET(
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="dla-${document}-${reportNumber.replaceAll("/", "-")}.pdf"`,
-        "Cache-Control": "private, no-store",
+        "Cache-Control": "private, no-store, max-age=0, must-revalidate",
+        "Pragma": "no-cache",
+        "X-DLA-Report-Template": "2026-12-11",
       },
     });
 
