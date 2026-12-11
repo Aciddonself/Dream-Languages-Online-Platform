@@ -16,11 +16,15 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
     dashboardData = await loadDashboardData();
   } catch (error) {
     console.error("Could not load academic result review dashboard:", error);
+    const errorCode = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : "";
+    const databaseDetail = errorCode === "42703" || errorCode === "42P01"
+      ? `The database reports a missing column or table (SQLSTATE ${errorCode}).`
+      : errorCode ? `Database request failed with SQLSTATE ${errorCode}.` : "";
     return <PortalShell title={title} nav={[]}>
       <h1 className="display-font mb-2 text-3xl font-bold">Results review and publishing</h1>
       <GlassCard className="p-5" strong>
         <h2 className="font-semibold">Results could not be loaded</h2>
-        <p className="mt-2 text-sm opacity-75">The production database is missing one or more result fields. After this version is deployed, run <code>npm run db:migrate</code> against the exact <code>DATABASE_URL</code> used by the live LMS, then reload this page. Migration <code>0025_repair_results_schema.sql</code> safely repairs missing result and promotion fields. If the page still fails afterward, check the Railway runtime log entry for “Could not load academic result review dashboard” to identify the remaining database error.</p>
+        <p className="mt-2 text-sm opacity-75">{databaseDetail || "The results query failed while reading the production database."} Railway is configured to apply pending database migrations before starting the app. Check the Railway deployment’s pre-deploy logs for <code>npm run db:migrate</code>. If it completed successfully, the Railway runtime logs will show the specific error after “Could not load academic result review dashboard.”</p>
       </GlassCard>
     </PortalShell>;
   }
