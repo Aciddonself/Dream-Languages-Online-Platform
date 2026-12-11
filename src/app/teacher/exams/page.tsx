@@ -21,7 +21,7 @@ const nav = [
 ];
 
 export default async function TeacherExamsPage() {
-  const actor = await requireRole(["teacher", "head_academics", "super_admin"]);
+  const actor = await requireRole(["teacher", "head_academics", "admin", "super_admin"]);
   const teacherOnly = actor.role === "teacher";
   const schoolClasses = await db.select({ id: classes.id, name: classes.name }).from(classes)
     .where(teacherOnly ? and(eq(classes.teacherId, actor.id), isNull(classes.deletedAt)) : isNull(classes.deletedAt))
@@ -57,12 +57,33 @@ export default async function TeacherExamsPage() {
         : eq(examAttempts.status, "submitted"))
       .orderBy(desc(examAttempts.submittedAt)).limit(100),
   ]);
-  const students = roster.map((student) => ({
+  const publishedResultRoster: { id: string; displayName: string | null; firstName: string | null; lastName: string | null; classId: string | null; className: string | null }[] = teacherOnly ? [] : await db.select({
+      id: users.id,
+      displayName: users.displayName,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      classId: results.classId,
+      className: classes.name,
+    }).from(results)
+      .innerJoin(users, eq(results.studentId, users.id))
+      .leftJoin(classes, eq(results.classId, classes.id))
+      .where(and(eq(results.published, true), eq(users.role, "student")))
+      .orderBy(users.firstName, users.lastName).limit(5000);
+  const studentsById = new Map<string, { id: string; name: string; classId: string; className: string }>(roster.map((student) => [student.id, {
     id: student.id,
     name: student.displayName ?? ([student.firstName, student.lastName].filter(Boolean).join(" ") || "Student"),
     classId: student.classId,
     className: student.className,
-  }));
+  }]));
+  for (const student of publishedResultRoster) {
+    if (!studentsById.has(student.id)) studentsById.set(student.id, {
+      id: student.id,
+      name: student.displayName ?? ([student.firstName, student.lastName].filter(Boolean).join(" ") || "Student"),
+      classId: student.classId ?? "published-result",
+      className: student.className ?? "Published result record",
+    });
+  }
+  const students = [...studentsById.values()];
   const submittedAttempts = attempts.map((attempt) => ({
     id: attempt.id,
     examId: attempt.examId,

@@ -60,20 +60,22 @@ export async function PATCH(request: Request) {
   const outcome = await db.transaction(async (tx: any) => {
     const [existing] = await tx.select().from(results).where(and(eq(results.examId, examId), eq(results.studentId, studentId))).limit(1);
     if (!existing?.published) return { error: "Published result not found" as const, status: 404 as const };
-    if (existing.promotionStatus === "promoted") {
-      return { error: "This student has already been promoted. Contact administration to review the class placement before changing this mark." as const, status: 409 as const };
-    }
     const [exam] = await tx.select({ assessmentType: exams.assessmentType }).from(exams).where(eq(exams.id, examId)).limit(1);
     if (!exam) return { error: "Assessment not found" as const, status: 404 as const };
 
-    const promotionStatus = exam.assessmentType === "final_exam"
-      ? score < 65 ? "not_eligible" : "pending"
-      : existing.promotionStatus;
-    const promotionReason = exam.assessmentType === "final_exam"
-      ? score < 65
-        ? "Corrected final examination score is below the 65% pass mark."
-        : "Mark corrected; review class progression before promotion."
-      : existing.promotionReason;
+    const alreadyPromoted = existing.promotionStatus === "promoted";
+    const promotionStatus = alreadyPromoted
+      ? "promoted"
+      : exam.assessmentType === "final_exam"
+        ? score < 65 ? "not_eligible" : "pending"
+        : existing.promotionStatus;
+    const promotionReason = alreadyPromoted
+      ? `Marks corrected by ${actor.role}; the student's existing class placement is unchanged pending republication. Correction reason: ${reason}`
+      : exam.assessmentType === "final_exam"
+        ? score < 65
+          ? "Corrected final examination score is below the 65% pass mark."
+          : "Mark corrected; review class progression before promotion."
+        : existing.promotionReason;
     const [updated] = await tx.update(results).set({
       score,
       listening: hasCompleteSkills(parsed.data) ? parsed.data.listening : existing.listening,
@@ -82,6 +84,8 @@ export async function PATCH(request: Request) {
       grammar: hasCompleteSkills(parsed.data) ? parsed.data.grammar : existing.grammar,
       grade: grade || null,
       comments: comments || null,
+      published: false,
+      publishedAt: null,
       promotionStatus,
       promotionReason,
       promotionReviewedBy: actor.id,
@@ -91,14 +95,14 @@ export async function PATCH(request: Request) {
       action: "correct_published_result",
       entityType: "result",
       entityId: updated.id,
-      before: { score: existing.score, grade: existing.grade, comments: existing.comments, promotionStatus: existing.promotionStatus },
-      after: { score, grade: grade || null, comments: comments || null, promotionStatus, promotionReason, reason },
+      before: { score: existing.score, listening: existing.listening, speaking: existing.speaking, writing: existing.writing, grammar: existing.grammar, grade: existing.grade, comments: existing.comments, published: existing.published, publishedAt: existing.publishedAt, promotionStatus: existing.promotionStatus },
+      after: { score, listening: hasCompleteSkills(parsed.data) ? parsed.data.listening : existing.listening, speaking: hasCompleteSkills(parsed.data) ? parsed.data.speaking : existing.speaking, writing: hasCompleteSkills(parsed.data) ? parsed.data.writing : existing.writing, grammar: hasCompleteSkills(parsed.data) ? parsed.data.grammar : existing.grammar, grade: grade || null, comments: comments || null, published: false, publishedAt: null, promotionStatus, promotionReason, reason },
     });
-    return { resultId: updated.id, promotionStatus, promotionReason };
+    return { resultId: updated.id, promotionStatus, promotionReason, needsRepublication: true };
   });
 
   if ("error" in outcome) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
-  return NextResponse.json({ ok: true, ...outcome });
+  return NextResponse.json({ ok: true, ...outcome, message: "Correction saved for review. The previous report card is no longer available; publish the corrected result to release the updated report card." });
 }
 
 export async function POST(request: Request) {

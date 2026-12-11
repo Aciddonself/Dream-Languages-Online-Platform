@@ -144,7 +144,7 @@ export function AssessmentManager({
         setError(apiError(result, "Could not correct published marks."));
         return;
       }
-      setMessage("Published mark corrected and the change recorded in the audit log.");
+      setMessage(typeof result.message === "string" ? result.message : "Correction saved for review. Publish the corrected result to release the updated report card.");
       form.reset();
       setCorrectionMarksVersion((version) => version + 1);
       router.refresh();
@@ -194,9 +194,9 @@ export function AssessmentManager({
       </div>
 
       {canReviewPromotion && (
-        <div className="border-t border-white/10 pt-5">
+        <div id="correct-published-mark" className="scroll-mt-6 border-t border-white/10 pt-5">
           <h3 className="font-semibold mb-3">Correct a published mark</h3>
-          <p className="mb-3 text-sm opacity-70">Corrections are audited. A corrected final-exam pass requires academic review before class progression; already-promoted students need an administrative placement review.</p>
+          <p className="mb-3 text-sm opacity-70">Admin and HOD corrections are recorded in the audit log. Saving a correction temporarily removes the old result from the student portal and returns it to the review queue. Stamp and publish it again to release the corrected report card. Existing class promotions are not automatically repeated.</p>
           <form className="grid gap-3 md:grid-cols-2" onSubmit={correctResult}>
             <select className="glass w-full px-4 py-2.5" name="correctionExamId" defaultValue="" required>
               <option value="">Select assessment</option>

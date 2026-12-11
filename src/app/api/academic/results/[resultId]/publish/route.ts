@@ -30,6 +30,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
     score: results.score,
     classId: results.classId,
     published: results.published,
+    promotionStatus: results.promotionStatus,
+    promotionReason: results.promotionReason,
+    promotedAt: results.promotedAt,
     assessmentType: exams.assessmentType,
     studentStamp: users.documentStampedAt,
     studentStampName: users.documentStamperName,
@@ -55,7 +58,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
     let enrollmentId: string | null = null;
 
     if (pending.assessmentType === "final_exam") {
-      if (Number(pending.score ?? 0) < 65) {
+      if (pending.promotionStatus === "promoted") {
+        promotionStatus = "promoted";
+        promotionReason = pending.promotionReason ?? "The student was already promoted; republication keeps the current class placement.";
+        promotedAt = pending.promotedAt;
+      } else if (Number(pending.score ?? 0) < 65) {
         promotionStatus = "not_eligible";
         promotionReason = "Final examination score is below the 65% pass mark.";
       } else if (pending.classId && pending.studentId) {
@@ -128,7 +135,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
     if (!updated) throw new Error("RESULT_ALREADY_PUBLISHED");
     if (nextClassId && previousClassId && enrollmentId && pending.studentId) {
       await tx.update(enrolments).set({ status: "completed" }).where(eq(enrolments.id, enrollmentId));
-      await tx.insert(enrolments).values({ studentId: pending.studentId, classId: nextClassId, status: "active" }).onConflictDoNothing();
+      const [existingTargetEnrollment] = await tx.select({ id: enrolments.id, status: enrolments.status }).from(enrolments)
+        .where(and(eq(enrolments.studentId, pending.studentId), eq(enrolments.classId, nextClassId))).limit(1);
+      if (!existingTargetEnrollment) {
+        await tx.insert(enrolments).values({ studentId: pending.studentId, classId: nextClassId, status: "active" });
+      } else if (existingTargetEnrollment.status !== "active") {
+        await tx.update(enrolments).set({ status: "active", enrolledAt: publishedAt }).where(eq(enrolments.id, existingTargetEnrollment.id));
+      }
       await tx.insert(auditLogs).values({
         actorId: actor.id,
         action: "auto_promote_student",
