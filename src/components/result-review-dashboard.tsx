@@ -20,7 +20,7 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
       <h1 className="display-font mb-2 text-3xl font-bold">Results review and publishing</h1>
       <GlassCard className="p-5" strong>
         <h2 className="font-semibold">Results could not be loaded</h2>
-        <p className="mt-2 text-sm opacity-75">The results service could not read the current database structure. Apply the latest LMS database migrations, including <code>0022_result_skill_marks.sql</code>, to the Supabase database configured for this site, then reload this page. If the issue remains, check the Railway runtime logs for the database error.</p>
+        <p className="mt-2 text-sm opacity-75">The production database is missing one or more result fields. After this version is deployed, run <code>npm run db:migrate</code> against the exact <code>DATABASE_URL</code> used by the live LMS, then reload this page. Migration <code>0025_repair_results_schema.sql</code> safely repairs missing result and promotion fields. If the page still fails afterward, check the Railway runtime log entry for “Could not load academic result review dashboard” to identify the remaining database error.</p>
       </GlassCard>
     </PortalShell>;
   }

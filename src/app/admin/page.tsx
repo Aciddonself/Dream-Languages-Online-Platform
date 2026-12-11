@@ -119,6 +119,8 @@ export default async function AdminDashboard() {
 
       <div className="mb-6 flex flex-wrap gap-3">
         <Link className="btn-glass inline-flex items-center px-4 py-2" href="/admin/activity">View school activity across departments</Link>
+        <Link className="btn-glass inline-flex items-center px-4 py-2" href="/admin/results">Review and publish results</Link>
+        <Link className="btn-glass inline-flex items-center px-4 py-2" href="/teacher/exams#correct-published-mark">Correct published marks</Link>
         <Link className="btn-glass inline-flex items-center px-4 py-2" href="/admin/users?role=applicant">Review admission applications</Link>
         <Link className="btn-glass inline-flex items-center px-4 py-2" href="/admin/users?role=student">Browse enrolled students by language</Link>
       </div>

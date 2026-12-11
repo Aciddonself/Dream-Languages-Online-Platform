@@ -78,6 +78,12 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
           <p className="text-sm opacity-60">Welcome, {greetingName}. Supervise language departments, review weekly timetables, and manage academic progress.</p>
         </div>
         <div className="flex items-center gap-2">
+          <Link href="/hoc/results">
+            <GlassButton>Review and publish results</GlassButton>
+          </Link>
+          <Link href="/teacher/exams#correct-published-mark">
+            <GlassButton>Correct published marks</GlassButton>
+          </Link>
           <Link href="/hoc/live-classes">
             <GlassButton className="bg-red-600/80 text-white font-semibold">
               🎥 Live Classes Hub
