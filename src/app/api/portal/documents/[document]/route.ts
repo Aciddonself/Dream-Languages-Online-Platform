@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { attendance, classes, departments, enrolments, exams, levels, results, timetableSessions, users } from "@/db/schema";
+import { attendance, certificates, classes, departments, enrolments, exams, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { calculateAttendanceSummary } from "@/lib/attendance";
 import { createDlaDigitalStampJpeg, createDlaFormPdf, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng, type PdfStamp } from "@/lib/pdf";
@@ -87,6 +87,17 @@ export async function GET(
   } else if (["results", "test-report", "final-report"].includes(document)) {
     if (user.role !== "student") {
       return NextResponse.json({ error: "Results are available after student enrolment" }, { status: 403 });
+    }
+    if (document === "final-report") {
+      const [finalResultDepartments, approvedDepartments] = await Promise.all([
+        db.select({ departmentId: classes.departmentId }).from(results)
+          .innerJoin(exams, eq(results.examId, exams.id)).leftJoin(classes, eq(results.classId, classes.id))
+          .where(and(eq(results.studentId, user.id), eq(results.published, true), eq(exams.assessmentType, "final_exam"))),
+        db.select({ departmentId: certificates.departmentId }).from(certificates).where(eq(certificates.studentId, user.id)),
+      ]);
+      const requiredDepartmentIds = [...new Set(finalResultDepartments.map((row) => row.departmentId).filter((id): id is string => Boolean(id)))];
+      const approvedDepartmentIds = new Set(approvedDepartments.map((row) => row.departmentId).filter((id): id is string => Boolean(id)));
+      if (requiredDepartmentIds.some((id) => !approvedDepartmentIds.has(id))) return NextResponse.json({ error: "Your final report card is available after an administrator approves course completion and zero-balance clearance for each language department." }, { status: 403 });
     }
     if (!user.documentStampedAt || !user.documentStamperName || !user.documentStamperTitle) {
       return NextResponse.json({ error: "Your report cards are waiting for an official administrator or Head of Academics stamp." }, { status: 409 });

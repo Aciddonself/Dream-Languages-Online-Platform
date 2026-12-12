@@ -56,6 +56,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
     let nextClassId: string | null = null;
     let previousClassId: string | null = null;
     let enrollmentId: string | null = null;
+    let completedFinalClassId: string | null = null;
 
     if (pending.assessmentType === "final_exam") {
       if (pending.promotionStatus === "promoted") {
@@ -116,8 +117,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
             promotionReason = `Passed the final examination with ${pending.score}%; advanced to ${target.name}.`;
             promotedAt = publishedAt;
           } else {
-            promotionStatus = "pending";
-            promotionReason = nextLevel ? "No available class is configured at the next level." : "No higher level is configured for this programme.";
+            if (!nextLevel) {
+              promotionStatus = "completed";
+              promotionReason = `Passed the final configured level (${currentEnrollment.currentLevelName ?? currentEnrollment.currentLevelCode}). Course completion recorded.`;
+              completedFinalClassId = currentEnrollment.classId;
+            } else {
+              promotionStatus = "pending";
+              promotionReason = "No available class is configured at the next level.";
+            }
           }
         }
       } else {
@@ -187,6 +194,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
         entityId: pending.studentId,
         before: { classId: previousClassId },
         after: { classId: nextClassId, examId: pending.examId, score: pending.score },
+      });
+    }
+    if (completedFinalClassId && enrollmentId) {
+      await tx.update(enrolments).set({ status: "completed" }).where(and(eq(enrolments.id, enrollmentId), eq(enrolments.status, "active")));
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        action: "complete_final_language_level",
+        entityType: "user",
+        entityId: pending.studentId!,
+        after: { classId: completedFinalClassId, examId: pending.examId, score: pending.score, promotionStatus: "completed" },
       });
     }
     await tx.insert(auditLogs).values({

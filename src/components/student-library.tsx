@@ -5,6 +5,11 @@ import { GlassCard } from "@/components/ui/glass";
 
 type Item = { id: string; title: string; description: string | null; type: string | null; createdAt: string; className: string | null; departmentName: string | null; levelName: string | null };
 type RequestRow = { id: string; materialId: string; status: string; requestedAt: string; expiresAt: string | null };
+async function readLibraryJson(response: Response) {
+  const data = await response.json().catch(() => null) as { error?: string; message?: string; items?: Item[]; requests?: RequestRow[] } | null;
+  if (!data || typeof data !== "object") throw new Error(`The library service returned an unreadable response (HTTP ${response.status}). Refresh and try again.`);
+  return data;
+}
 
 export function StudentLibrary() {
   const [items, setItems] = useState<Item[]>([]);
@@ -16,7 +21,7 @@ export function StudentLibrary() {
   async function load() {
     setError("");
     const response = await fetch("/api/portal/library", { cache: "no-store" });
-    const data = await response.json();
+    const data = await readLibraryJson(response);
     if (!response.ok) throw new Error(data.error ?? "Could not load the library.");
     setItems(data.items ?? []); setRequests(data.requests ?? []);
   }
@@ -26,7 +31,7 @@ export function StudentLibrary() {
     setBusy(item.id); setError(""); setNotice("");
     try {
       const response = await fetch("/api/portal/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ materialId: item.id }) });
-      const data = await response.json();
+      const data = await readLibraryJson(response);
       if (!response.ok) throw new Error(data.error ?? "Could not send the borrow request.");
       setNotice(data.message ?? "Borrow request sent."); await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not send the request."); }

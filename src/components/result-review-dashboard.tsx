@@ -28,6 +28,7 @@ function findDatabaseErrorCode(error: unknown): string {
 
 export async function ResultReviewDashboard({ roles, title }: { roles: string[]; title: string }) {
   await requireRole(roles);
+  const canManuallyPromote = roles.some((role) => ["admin", "super_admin"].includes(role));
   let dashboardData: Awaited<ReturnType<typeof loadDashboardData>>;
   try {
     dashboardData = await loadDashboardData();
@@ -64,8 +65,6 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
     </PortalShell>;
   }
   const [rows, assessmentRows, rosterRows, failedRows] = dashboardData;
-
-  const canManuallyPromote = roles.some((role) => ["admin", "super_admin"].includes(role));
 
   async function loadDashboardData() { return Promise.all([db.select({
     id: results.id,

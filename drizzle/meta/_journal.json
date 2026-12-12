@@ -204,6 +204,13 @@
       "when": 1797062520000,
       "tag": "0028_outgoing_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797084647117,
+      "tag": "0029_completion_certificates",
+      "breakpoints": true
     }
   ]
 }

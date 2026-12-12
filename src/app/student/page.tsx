@@ -195,6 +195,8 @@ export default async function StudentDashboard() {
               🎓 Ask AI Tutor
             </GlassButton>
           </Link>
+          <Link href="/student/library"><GlassButton variant="glass">📚 Open learning library</GlassButton></Link>
+          <Link href="/student/certificates"><GlassButton variant="glass">🏅 My certificates</GlassButton></Link>
           <Link href="/api/portal/documents/admission"><GlassButton variant="glass">Admission form PDF</GlassButton></Link>
           <Link href="/api/portal/documents/registration"><GlassButton variant="glass">Print registration form</GlassButton></Link>
           {publishedResults.length > 0 && <Link href="/api/portal/documents/results"><GlassButton>Test & exam results PDF</GlassButton></Link>}
