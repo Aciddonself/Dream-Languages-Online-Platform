@@ -1,5 +1,6 @@
 import { GlassCard } from "@/components/ui/glass";
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = { title: "Terms of Service", description: "Review the terms for using Dream Languages Uganda's website, learning services, and student accounts.", alternates: { canonical: "/terms-of-service" } };
 
@@ -8,7 +9,7 @@ export default function TermsOfServicePage() {
     <main className="min-h-screen px-6 py-10 max-w-4xl mx-auto">
       <h1 className="display-font text-3xl font-bold mb-4">Terms of Service</h1>
       <GlassCard className="p-6 space-y-4 text-sm leading-relaxed">
-        <p>By using the Dream Languages And Adult Literacy Uganda Limited (DLA) website and services, you agree to these terms.</p>
+        <p>By using the Dream Languages And Adult Literacy Uganda Limited (DLA) website and services, you agree to these terms. These website terms explain use of the online service; enrolled students must also read the separate <Link className="font-semibold underline text-[var(--brand-primary)]" href="/student-rules">Student Rules and Regulations</Link>.</p>
         <h2 className="font-bold text-base">Use of Services</h2>
         <p>DLA provides language education, practical skills training, and related services. Users must provide accurate information during registration and comply with school policies.</p>
         <h2 className="font-bold text-base">Account Responsibility</h2>

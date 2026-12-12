@@ -6,6 +6,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { calculateAttendanceSummary } from "@/lib/attendance";
 import { createDlaDigitalStampJpeg, createDlaFormPdf, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng, type PdfStamp } from "@/lib/pdf";
 import { createReportCardPdf } from "@/lib/report-card-pdf";
+import { createStudentRegistrationFormPdf } from "@/lib/registration-form-pdf";
+import { createStudentRulesPdf } from "@/lib/student-rules-pdf";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -15,17 +17,29 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ document: string }> },
 ) {
+  const { document } = await params;
+  if (document === "student-rules") {
+    const rulesPdf = await createStudentRulesPdf(await readDlaLogoJpeg());
+    return new Response(rulesPdf, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="DLA-Student-Rules-and-Regulations.pdf"',
+        "Cache-Control": "public, max-age=3600",
+      },
+    });
+  }
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   if (user.role !== "student" && user.role !== "applicant") {
     return NextResponse.json({ error: "Student or applicant access required" }, { status: 403 });
   }
 
-  const { document } = await params;
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.displayName || user.email;
   const registrationNumber = user.registrationNumber ?? "Pending assignment";
   let title: string;
   let lines: string[];
+  let registrationDepartment: string | undefined;
+  let registrationLevel: string | undefined;
 
   if (document === "admission") {
     title = "DLA Admission and Registration Form";
@@ -61,6 +75,15 @@ export async function GET(
     ];
   } else if (document === "registration") {
     title = "DLA Student Registration Form";
+    const [registrationCourse] = await db.select({ departmentName: departments.name, levelName: levels.name })
+      .from(enrolments)
+      .innerJoin(classes, eq(enrolments.classId, classes.id))
+      .leftJoin(departments, eq(classes.departmentId, departments.id))
+      .leftJoin(levels, eq(classes.levelId, levels.id))
+      .where(and(eq(enrolments.studentId, user.id), eq(enrolments.status, "active")))
+      .limit(1);
+    registrationDepartment = registrationCourse?.departmentName ?? undefined;
+    registrationLevel = registrationCourse?.levelName ?? undefined;
     lines = [
       "Dream Languages And Adult Literacy Uganda Limited",
       "Please print this form, check the details, complete any blank fields, sign it, and bring it to the school.",
@@ -221,7 +244,23 @@ export async function GET(
     };
   }
   const pdf = document === "admission" || document === "registration"
-    ? await createDlaFormPdf(title, lines, await readDlaLogoJpeg())
+    ? document === "registration"
+      ? await createStudentRegistrationFormPdf({
+          name,
+          registrationNumber,
+          email: user.email,
+          phone: user.phone ?? undefined,
+          gender: user.gender ?? undefined,
+          birthDate: user.dateOfBirth ? new Date(user.dateOfBirth).toLocaleDateString("en-UG") : undefined,
+          age: user.age === null ? undefined : String(user.age),
+          nationality: user.nationality ?? undefined,
+          residence: user.address ?? undefined,
+          department: registrationDepartment,
+          level: registrationLevel,
+          studyMode: user.studyMode ?? undefined,
+          logoJpeg: await readDlaLogoJpeg(),
+        })
+      : await createDlaFormPdf(title, lines, await readDlaLogoJpeg())
     : createTextPdf(title, lines, portrait, stamp);
   return new Response(pdf, {
     headers: {

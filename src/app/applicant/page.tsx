@@ -25,9 +25,13 @@ export default async function ApplicantDashboard() {
           <div className="text-sm opacity-70">Application registration number</div>
           <div className="font-mono text-lg font-semibold">{user?.registrationNumber ?? "Pending assignment"}</div>
         </div>
-        <Link href="/api/portal/documents/admission">
-          <GlassButton>Download admission form (PDF)</GlassButton>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/api/portal/documents/admission"><GlassButton>Download admission form (PDF)</GlassButton></Link>
+          <Link href="/api/portal/documents/registration"><GlassButton variant="glass">Print DLA registration form</GlassButton></Link>
+          <a href="/forms/DLA_Student_Registration_Form_2027.docx" download><GlassButton variant="glass">Download original Word form</GlassButton></a>
+          <Link href="/student-rules"><GlassButton variant="glass">Student rules</GlassButton></Link>
+          <Link href="/api/portal/documents/student-rules"><GlassButton variant="glass">Download rules PDF</GlassButton></Link>
+        </div>
       </GlassCard>
       <GlassCard className="p-6 mb-4">
         <div className="flex flex-wrap gap-2 items-center">

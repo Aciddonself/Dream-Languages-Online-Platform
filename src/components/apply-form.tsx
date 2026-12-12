@@ -173,7 +173,10 @@ export function ApplyForm({
           <a href="/terms-of-service" target="_blank" rel="noreferrer" className="underline text-[var(--brand-primary)]">
             Terms and Conditions
           </a>
-          , including the school policies and student code of conduct.
+          {" "}and the{" "}
+          <a href="/student-rules" target="_blank" rel="noreferrer" className="underline text-[var(--brand-primary)]">
+            DLA Student Rules and Regulations
+          </a>.
         </span>
       </label>
       <p className="text-xs opacity-60">

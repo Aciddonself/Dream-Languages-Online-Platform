@@ -199,6 +199,9 @@ export default async function StudentDashboard() {
           <Link href="/student/certificates"><GlassButton variant="glass">🏅 My certificates</GlassButton></Link>
           <Link href="/api/portal/documents/admission"><GlassButton variant="glass">Admission form PDF</GlassButton></Link>
           <Link href="/api/portal/documents/registration"><GlassButton variant="glass">Print registration form</GlassButton></Link>
+          <a href="/forms/DLA_Student_Registration_Form_2027.docx" download><GlassButton variant="glass">Download original Word form</GlassButton></a>
+          <Link href="/student-rules"><GlassButton variant="glass">Student rules</GlassButton></Link>
+          <Link href="/api/portal/documents/student-rules"><GlassButton variant="glass">Download rules PDF</GlassButton></Link>
           {publishedResults.length > 0 && <Link href="/api/portal/documents/results"><GlassButton>Test & exam results PDF</GlassButton></Link>}
         </div>
       </div>

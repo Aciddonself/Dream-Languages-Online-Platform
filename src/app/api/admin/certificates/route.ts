@@ -54,12 +54,23 @@ export async function GET() {
   if (!actor) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   if (!["admin", "super_admin"].includes(actor.role)) return NextResponse.json({ error: "Administrator access required" }, { status: 403 });
   try {
-    const [levelsDone, fees, issued, activeEnrollments] = await Promise.all([
+    const queryNames = ["completed results and course records", "student fee schedules", "issued certificate records", "active course records"];
+    const queryResults = await Promise.allSettled([
       completedLanguageLevels(),
       db.select({ studentId: feeSchedules.studentId, amount: feeSchedules.amount, paid: feeSchedules.paid, currency: feeSchedules.currency }).from(feeSchedules),
       db.select({ studentId: certificates.studentId, departmentId: certificates.departmentId, certificateNumber: certificates.certificateNumber, issuedAt: certificates.issuedAt }).from(certificates),
       db.select({ studentId: enrolments.studentId, departmentId: classes.departmentId }).from(enrolments).innerJoin(classes, eq(enrolments.classId, classes.id)).where(eq(enrolments.status, "active")),
     ]);
+    const failedQuery = queryResults.findIndex((result) => result.status === "rejected");
+    if (failedQuery >= 0) {
+      const rejected = queryResults[failedQuery];
+      const cause = rejected.status === "rejected" ? rejected.reason : undefined;
+      const details = cause && typeof cause === "object" ? cause as { code?: unknown; table?: unknown; column?: unknown } : {};
+      const code = typeof details.code === "string" ? details.code : undefined;
+      console.error("Certificate candidate query failed", { stage: queryNames[failedQuery], code, table: details.table, column: details.column, cause });
+      return NextResponse.json({ error: `Could not load certificate candidates: the ${queryNames[failedQuery]} query failed${code ? ` (database code ${code})` : ""}. Check the matching Railway runtime log for the missing database field or table.` }, { status: 500 });
+    }
+    const [levelsDone, fees, issued, activeEnrollments] = queryResults.map((result) => result.status === "fulfilled" ? result.value : []) as [Awaited<ReturnType<typeof completedLanguageLevels>>, { studentId: string | null; amount: number; paid: number; currency: string }[], { studentId: string; departmentId: string; certificateNumber: string | null; issuedAt: Date }[], { studentId: string; departmentId: string | null }[]];
     const activeDepartmentPairs = new Set(activeEnrollments.map((row) => `${row.studentId}:${row.departmentId}`));
     const feeTotals = new Map<string, Map<string, number>>();
     for (const fee of fees) {
