@@ -11,13 +11,17 @@ import Link from "next/link";
 
 function findDatabaseErrorCode(error: unknown): string {
   const visited = new Set<object>();
-  let current: unknown = error;
-  while (typeof current === "object" && current !== null && !visited.has(current)) {
+  const pending: unknown[] = [error];
+  while (pending.length) {
+    const current = pending.shift();
+    if (typeof current !== "object" || current === null || visited.has(current)) continue;
     visited.add(current);
-    const candidate = current as { code?: unknown; sqlState?: unknown; sqlstate?: unknown; cause?: unknown; originalError?: unknown };
+    const candidate = current as { code?: unknown; sqlState?: unknown; sqlstate?: unknown; cause?: unknown; originalError?: unknown; errors?: unknown };
     const code = candidate.code ?? candidate.sqlState ?? candidate.sqlstate;
     if (typeof code === "string" && (/^[0-9A-Z]{5}$/.test(code) || /^[A-Z][A-Z0-9_]{1,19}$/.test(code))) return code;
-    current = candidate.cause ?? candidate.originalError;
+    if (candidate.cause) pending.push(candidate.cause);
+    if (candidate.originalError) pending.push(candidate.originalError);
+    if (Array.isArray(candidate.errors)) pending.push(...candidate.errors);
   }
   return "";
 }
@@ -45,8 +49,12 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
                 : errorCode === "ETIMEDOUT"
                   ? "The connection to the production database timed out."
                   : errorCode === "ECONNRESET"
-                    ? "The production database connection was reset."
-                    : errorCode ? `The database request failed with code ${errorCode}.` : "";
+              ? "The production database connection was reset."
+              : errorCode === "ENETUNREACH" || errorCode === "EHOSTUNREACH"
+                ? "Railway cannot reach the configured production database host over the network."
+                : errorCode === "EAI_AGAIN"
+                  ? "DNS lookup for the production database host failed temporarily."
+                  : errorCode ? `The database request failed with code ${errorCode}.` : "";
     return <PortalShell title={title} nav={[]}>
       <h1 className="display-font mb-2 text-3xl font-bold">Results review and publishing</h1>
       <GlassCard className="p-5" strong>
