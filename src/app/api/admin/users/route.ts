@@ -10,7 +10,7 @@ import { validateNewPassword } from "@/lib/password-policy";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { isAdministrator, roleHome } from "@/lib/rbac";
 import { nextRegistrationNumber } from "@/lib/registration";
-import { createTextPdf, isProfilePhotoJpeg, readProfilePhotoJpeg } from "@/lib/pdf";
+import { createDlaFormPdf, createTextPdf, isProfilePhotoJpeg, readDlaLogoJpeg, readProfilePhotoJpeg } from "@/lib/pdf";
 import { deleteStudentPhoto, storeStudentPhoto } from "@/lib/student-photos";
 import { sendEmail } from "@/lib/email";
 import { getCourseTuition } from "@/lib/course-pricing";
@@ -342,6 +342,8 @@ async function updateUserRequest(req: Request) {
       firstName: z.string().trim().min(1).max(100),
       lastName: z.string().trim().min(1).max(100),
       phone: z.string().trim().max(40).optional().or(z.literal("")),
+      gender: z.enum(["female", "male"]).optional().nullable(),
+      age: z.number().int().min(5).max(120).nullable().optional(),
       departmentId: z.string().uuid().optional().or(z.literal("")),
       address: z.string().trim().max(500).optional().or(z.literal("")),
       dateOfBirth: z.string().trim().max(10).optional().or(z.literal("")),
@@ -558,6 +560,8 @@ async function updateUserRequest(req: Request) {
         lastName: action.lastName,
         displayName: `${action.firstName} ${action.lastName}`,
         phone: action.phone || null,
+        gender: action.gender || null,
+        age: action.age ?? null,
         departmentId: action.departmentId || null,
         address: action.address || null,
         dateOfBirth: action.dateOfBirth || null,
@@ -579,8 +583,8 @@ async function updateUserRequest(req: Request) {
         action: "edit_user_profile",
         entityType: "user",
         entityId: account.id,
-        before: { firstName: account.firstName, lastName: account.lastName, phone: account.phone, address: account.address, dateOfBirth: account.dateOfBirth, nationality: account.nationality, nextOfKinName: account.nextOfKinName, nextOfKinRelationship: account.nextOfKinRelationship, nextOfKinPhone: account.nextOfKinPhone, nextOfKinAddress: account.nextOfKinAddress, departmentId: account.departmentId, studyFormat: account.studyFormat, studyDurationMonths: account.studyDurationMonths, requestedIntake: account.requestedIntake, isInternational: account.isInternational },
-        after: { firstName: action.firstName, lastName: action.lastName, phone: action.phone || null, address: action.address || null, dateOfBirth: action.dateOfBirth || null, nationality: action.nationality || null, nextOfKinName: action.nextOfKinName || null, nextOfKinRelationship: action.nextOfKinRelationship || null, nextOfKinPhone: action.nextOfKinPhone || null, nextOfKinAddress: action.nextOfKinAddress || null, departmentId: action.departmentId || null, studyFormat: action.studyFormat || null, studyDurationMonths: action.studyDurationMonths ?? null, requestedIntake: action.requestedIntake || null, isInternational: action.isInternational ?? false },
+        before: { firstName: account.firstName, lastName: account.lastName, phone: account.phone, gender: account.gender, age: account.age, address: account.address, dateOfBirth: account.dateOfBirth, nationality: account.nationality, nextOfKinName: account.nextOfKinName, nextOfKinRelationship: account.nextOfKinRelationship, nextOfKinPhone: account.nextOfKinPhone, nextOfKinAddress: account.nextOfKinAddress, departmentId: account.departmentId, studyFormat: account.studyFormat, studyDurationMonths: account.studyDurationMonths, requestedIntake: account.requestedIntake, isInternational: account.isInternational },
+        after: { firstName: action.firstName, lastName: action.lastName, phone: action.phone || null, gender: action.gender || null, age: action.age ?? null, address: action.address || null, dateOfBirth: action.dateOfBirth || null, nationality: action.nationality || null, nextOfKinName: action.nextOfKinName || null, nextOfKinRelationship: action.nextOfKinRelationship || null, nextOfKinPhone: action.nextOfKinPhone || null, nextOfKinAddress: action.nextOfKinAddress || null, departmentId: action.departmentId || null, studyFormat: action.studyFormat || null, studyDurationMonths: action.studyDurationMonths ?? null, requestedIntake: action.requestedIntake || null, isInternational: action.isInternational ?? false },
         ip: clientIp(req),
       });
     });
@@ -771,6 +775,8 @@ async function updateUserRequest(req: Request) {
     firstName: users.firstName,
     lastName: users.lastName,
     phone: users.phone,
+    gender: users.gender,
+    age: users.age,
     registrationNumber: users.registrationNumber,
     address: users.address,
     dateOfBirth: users.dateOfBirth,
@@ -783,9 +789,16 @@ async function updateUserRequest(req: Request) {
     studyFormat: users.studyFormat,
     studyDurationMonths: users.studyDurationMonths,
     studyMode: users.studyMode,
+    requestedIntake: users.requestedIntake,
     isInternational: users.isInternational,
     departmentName: departments.name,
-  }).from(users).leftJoin(departments, eq(users.departmentId, departments.id)).where(eq(users.id, outcome.student.id)).limit(1);
+    levelName: levels.name,
+  }).from(users)
+    .leftJoin(departments, eq(users.departmentId, departments.id))
+    .leftJoin(enrolments, and(eq(enrolments.studentId, users.id), eq(enrolments.status, "active")))
+    .leftJoin(classes, eq(enrolments.classId, classes.id))
+    .leftJoin(levels, eq(classes.levelId, levels.id))
+    .where(eq(users.id, outcome.student.id)).limit(1);
   const name = admitted.displayName || `${admitted.firstName ?? ""} ${admitted.lastName ?? ""}`.trim();
   const portrait = await readProfilePhotoJpeg(admitted.avatarStorageKey);
   const detailLines = [
@@ -794,10 +807,14 @@ async function updateUserRequest(req: Request) {
     `Registration number: ${admitted.registrationNumber ?? "Pending"}`,
     `Email: ${admitted.email}`,
     `Phone: ${admitted.phone ?? "Not provided"}`,
-    `Address: ${admitted.address ?? "Not provided"}`,
+    `Gender: ${admitted.gender ?? "Not provided"}`,
+    `Age: ${admitted.age ?? "Not provided"}`,
+    `Residence: ${admitted.address ?? "Not provided"}`,
     `Date of birth: ${admitted.dateOfBirth ?? "Not provided"}`,
     `Nationality: ${admitted.nationality ?? "Not provided"}`,
     `Preferred language or programme: ${admitted.departmentName ?? "To be confirmed"}`,
+    `Assigned course level: ${admitted.levelName ?? "Placement pending"}`,
+    `Course starting intake: ${admitted.requestedIntake ?? "To be confirmed with the school"}`,
     `Study format: ${admitted.studyFormat?.replaceAll("_", " ") ?? "To be confirmed"}`,
     `Duration: ${admitted.studyDurationMonths === 0 ? "Full level" : admitted.studyDurationMonths ? `${admitted.studyDurationMonths} month(s)` : "To be confirmed"}`,
     `Study mode: ${admitted.studyMode ?? "To be confirmed"}`,
@@ -812,12 +829,14 @@ async function updateUserRequest(req: Request) {
     "",
     "This is the application information supplied to Dream Languages Uganda.",
   ], portrait);
-  const admissionPdf = createTextPdf("Dream Languages Uganda Admission Form", [
+  const admissionPdf = await createDlaFormPdf("Dream Languages Uganda Admission Letter", [
     ...detailLines,
-    `Admission approved: ${new Date().toISOString().slice(0, 10)}`,
+    `ADMISSION APPROVED: ${new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Africa/Kampala" }).format(new Date())}`,
     "",
-    "Keep this form for your records. Your class timetable and fee schedule are available through the student portal.",
-  ], portrait);
+    `You are admitted to Dream Languages Uganda for ${admitted.departmentName ?? "your selected language programme"}.`,
+    `Your course is scheduled to start with the ${admitted.requestedIntake ?? "next confirmed intake"} intake. Check your student timetable for the exact first lesson date.`,
+    "Keep this admission letter for your records. Your class timetable and fee schedule are available in the student portal.",
+  ], await readDlaLogoJpeg());
   const email = await sendEmail({
     to: admitted.email,
     subject: `Dream Languages Uganda admission confirmed: ${admitted.registrationNumber ?? ""}`,

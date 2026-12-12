@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, invoices, payments, receipts, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { createDlaDigitalStampJpeg, createPaymentReceiptPdf, readDlaLogoJpeg } from "@/lib/pdf";
+import { createDlaDigitalStampJpeg, createPaymentReceiptPdf, readDlaLogoJpeg, readProfilePhotoJpeg } from "@/lib/pdf";
 
 function validDate(value: unknown, fallback: Date) {
   const date = value instanceof Date ? value : new Date(typeof value === "string" || typeof value === "number" ? value : Number.NaN);
@@ -49,6 +49,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
     studentName: users.displayName,
     firstName: users.firstName,
     lastName: users.lastName,
+    avatarStorageKey: users.avatarStorageKey,
     registrationNumber: users.registrationNumber,
     invoiceNumber: invoices.number,
   }).from(payments)
@@ -93,6 +94,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
   const paidAt = validDate(payment.paidAt, issuedAt);
   const logoJpeg = await readDlaLogoJpeg();
   const stampJpeg = await createDlaDigitalStampJpeg(kampalaStampIsoDate(issuedAt), logoJpeg);
+  const studentPhotoJpeg = await readProfilePhotoJpeg(payment.avatarStorageKey);
   const pdf = createPaymentReceiptPdf({
     receiptNumber: receipt.number,
     studentName: name,
@@ -105,6 +107,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pay
     issuedAt: kampalaDateTime(issuedAt, issuedAt),
     logoJpeg,
     stampJpeg,
+    studentPhotoJpeg,
   });
   return new Response(pdf, {
     headers: {

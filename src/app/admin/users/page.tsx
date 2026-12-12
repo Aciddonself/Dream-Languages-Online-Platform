@@ -85,6 +85,8 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
       registrationNumber: users.registrationNumber,
       address: users.address,
       dateOfBirth: users.dateOfBirth,
+      gender: users.gender,
+      age: users.age,
       nationality: users.nationality,
       nextOfKinName: users.nextOfKinName,
       nextOfKinRelationship: users.nextOfKinRelationship,
@@ -240,7 +242,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                             : u.role}
                         </td>
                         <td className="p-3"><AdminUserStatus userId={u.id} status={u.status} isSelf={u.id === actor.id} /></td>
-                        <td className="p-3"><div className="grid min-w-64 gap-2"><AdminUserEdit user={{ id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, phone: u.phone, departmentId: u.departmentId, address: u.address, dateOfBirth: u.dateOfBirth, nationality: u.nationality, nextOfKinName: u.nextOfKinName, nextOfKinRelationship: u.nextOfKinRelationship, nextOfKinPhone: u.nextOfKinPhone, nextOfKinAddress: u.nextOfKinAddress, studyFormat: u.studyFormat, studyDurationMonths: u.studyDurationMonths, requestedIntake: u.requestedIntake, isInternational: u.isInternational }} departments={languageDepartments} departmentLocked={["student", "teacher"].includes(u.role)} disabled={u.id === actor.id || (actor.role === "admin" && ["admin", "super_admin"].includes(u.role))} /><AdminUserArchiveButton userId={u.id} name={u.displayName ?? u.email} isSelf={u.id === actor.id} archived={u.status === "archived"} />{includeArchived && <AdminUserPermanentDelete userId={u.id} email={u.email} canDelete={actor.role === "super_admin" || (actor.role === "admin" && !["admin", "super_admin"].includes(u.role))} />}</div></td>
+                        <td className="p-3"><div className="grid min-w-64 gap-2"><AdminUserEdit user={{ id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, phone: u.phone, departmentId: u.departmentId, address: u.address, dateOfBirth: u.dateOfBirth, gender: u.gender, age: u.age, nationality: u.nationality, nextOfKinName: u.nextOfKinName, nextOfKinRelationship: u.nextOfKinRelationship, nextOfKinPhone: u.nextOfKinPhone, nextOfKinAddress: u.nextOfKinAddress, studyFormat: u.studyFormat, studyDurationMonths: u.studyDurationMonths, requestedIntake: u.requestedIntake, isInternational: u.isInternational }} departments={languageDepartments} departmentLocked={["student", "teacher"].includes(u.role)} disabled={u.id === actor.id || (actor.role === "admin" && ["admin", "super_admin"].includes(u.role))} /><AdminUserArchiveButton userId={u.id} name={u.displayName ?? u.email} isSelf={u.id === actor.id} archived={u.status === "archived"} />{includeArchived && <AdminUserPermanentDelete userId={u.id} email={u.email} canDelete={actor.role === "super_admin" || (actor.role === "admin" && !["admin", "super_admin"].includes(u.role))} />}</div></td>
                         <td className="p-3">{u.id === actor.id ? "Use administrator recovery" : <AdminUserCredentials userId={u.id} />}</td>
                 <td className="p-3">{["super_admin", "admin"].includes(u.role) ? u.id !== actor.id && <AdminUserMfaReset userId={u.id} /> : <span className="opacity-50">Not required</span>}</td>
                 <td className="p-3">{u.role === "applicant" ? <AdminApplicantPromote userId={u.id} /> : "Not applicable"}</td>

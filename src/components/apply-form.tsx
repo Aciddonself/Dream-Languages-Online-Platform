@@ -87,10 +87,18 @@ export function ApplyForm({
       <GlassInput name="email" type="email" placeholder="Email" required />
       <GlassInput name="phone" type="tel" placeholder="Phone number" required maxLength={32} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <select className="glass w-full px-4 py-2.5" name="gender" aria-label="Gender" required defaultValue="">
+          <option value="" disabled>Choose gender</option>
+          <option value="female">Female</option>
+          <option value="male">Male</option>
+        </select>
+        <GlassInput name="age" type="number" placeholder="Age in years" aria-label="Age in years" required min={5} max={120} />
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <GlassInput name="dateOfBirth" type="date" aria-label="Date of birth" required />
         <GlassInput name="nationality" placeholder="Nationality" required maxLength={100} />
       </div>
-      <GlassInput name="address" placeholder="Residential address" required maxLength={500} />
+      <GlassInput name="address" placeholder="Residence / residential address" required maxLength={500} />
       <select
         className="glass w-full px-4 py-2.5"
         name="departmentId"

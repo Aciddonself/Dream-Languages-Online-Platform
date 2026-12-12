@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { attendance, classes, departments, enrolments, exams, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { calculateAttendanceSummary } from "@/lib/attendance";
-import { createDlaDigitalStampJpeg, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng, type PdfStamp } from "@/lib/pdf";
+import { createDlaDigitalStampJpeg, createDlaFormPdf, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng, type PdfStamp } from "@/lib/pdf";
 import { createReportCardPdf } from "@/lib/report-card-pdf";
 
 export const dynamic = "force-dynamic";
@@ -30,9 +30,12 @@ export async function GET(
   if (document === "admission") {
     title = "DLA Admission and Registration Form";
     const [admissionProfile] = await db
-      .select({ departmentName: departments.name })
+      .select({ departmentName: departments.name, levelName: levels.name, gender: users.gender, age: users.age, requestedIntake: users.requestedIntake })
       .from(users)
       .leftJoin(departments, eq(users.departmentId, departments.id))
+      .leftJoin(enrolments, and(eq(enrolments.studentId, users.id), eq(enrolments.status, "active")))
+      .leftJoin(classes, eq(enrolments.classId, classes.id))
+      .leftJoin(levels, eq(classes.levelId, levels.id))
       .where(eq(users.id, user.id))
       .limit(1);
     lines = [
@@ -42,12 +45,44 @@ export async function GET(
       `Registration number: ${registrationNumber}`,
       `Email: ${user.email}`,
       `Phone: ${user.phone ?? "Not provided"}`,
+      `Gender: ${admissionProfile?.gender ?? "Not provided"}`,
+      `Age: ${admissionProfile?.age ?? "Not provided"}`,
+      `Residence: ${user.address ?? "Not provided"}`,
       `Preferred course: ${admissionProfile?.departmentName ?? "To be confirmed by DLA"}`,
+      `Assigned course level: ${admissionProfile?.levelName ?? "Placement pending"}`,
+      `Course starting intake: ${admissionProfile?.requestedIntake ?? "To be confirmed by the school"}`,
       `Account status: ${user.status}`,
       `Application date: ${user.createdAt.toISOString().slice(0, 10)}`,
       "",
-      "This document confirms the registration details recorded by DLA.",
-      "Course placement, class, and admission status are subject to school review.",
+      user.role === "student" && ["registered", "active"].includes(user.status)
+        ? "ADMITTED TO DREAM LANGUAGES UGANDA. Welcome to your dedicated language programme."
+        : "This document confirms the registration details recorded by DLA.",
+      "Your confirmed class level and exact first lesson date appear on the student timetable.",
+    ];
+  } else if (document === "registration") {
+    title = "DLA Student Registration Form";
+    lines = [
+      "Dream Languages And Adult Literacy Uganda Limited",
+      "Please print this form, check the details, complete any blank fields, sign it, and bring it to the school.",
+      "",
+      `Name: ${name}`,
+      `Registration number: ${registrationNumber}`,
+      `Email: ${user.email}`,
+      `Phone: ${user.phone ?? ""}`,
+      `Gender: ${user.gender ?? ""}`,
+      `Age: ${user.age ?? ""}`,
+      `Date of birth: ${user.dateOfBirth ?? ""}`,
+      `Residence: ${user.address ?? ""}`,
+      "Nationality: ______________________________________________",
+      "Language department: _____________________________________",
+      "Level / class: _____________________________________________",
+      "Study mode: ______________________________________________",
+      "Parent / next of kin: ________________________________________",
+      "Relationship: ______________________________________________",
+      "Next of kin phone: _________________________________________",
+      "Medical or accessibility notes: _______________________________",
+      "Student signature: ________________________  Date: ____________",
+      "School officer: ___________________________  Date: ____________",
     ];
   } else if (["results", "test-report", "final-report"].includes(document)) {
     if (user.role !== "student") {
@@ -174,7 +209,9 @@ export async function GET(
       sealJpeg: await createDlaDigitalStampJpeg(user.documentStampedAt.toISOString().slice(0, 10), logoJpeg),
     };
   }
-  const pdf = createTextPdf(title, lines, portrait, stamp);
+  const pdf = document === "admission" || document === "registration"
+    ? await createDlaFormPdf(title, lines, await readDlaLogoJpeg())
+    : createTextPdf(title, lines, portrait, stamp);
   return new Response(pdf, {
     headers: {
       "Content-Type": "application/pdf",

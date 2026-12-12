@@ -11,7 +11,7 @@ export function AdminUserEdit({
   disabled = false,
   departmentLocked = false,
 }: {
-  user: { id: string; firstName: string | null; lastName: string | null; phone: string | null; departmentId: string | null; address?: string | null; dateOfBirth?: string | null; nationality?: string | null; nextOfKinName?: string | null; nextOfKinRelationship?: string | null; nextOfKinPhone?: string | null; nextOfKinAddress?: string | null; studyFormat?: string | null; studyDurationMonths?: number | null; requestedIntake?: string | null; isInternational?: boolean | null; role?: string };
+  user: { id: string; firstName: string | null; lastName: string | null; phone: string | null; departmentId: string | null; address?: string | null; dateOfBirth?: string | null; gender?: string | null; age?: number | null; nationality?: string | null; nextOfKinName?: string | null; nextOfKinRelationship?: string | null; nextOfKinPhone?: string | null; nextOfKinAddress?: string | null; studyFormat?: string | null; studyDurationMonths?: number | null; requestedIntake?: string | null; isInternational?: boolean | null; role?: string };
   departments: DepartmentOption[];
   disabled?: boolean;
   departmentLocked?: boolean;
@@ -21,6 +21,8 @@ export function AdminUserEdit({
   const [firstName, setFirstName] = useState(user.firstName ?? "");
   const [lastName, setLastName] = useState(user.lastName ?? "");
   const [phone, setPhone] = useState(user.phone ?? "");
+  const [gender, setGender] = useState(user.gender ?? "");
+  const [age, setAge] = useState(user.age == null ? "" : String(user.age));
   const [departmentId, setDepartmentId] = useState(user.departmentId ?? "");
   const [address, setAddress] = useState(user.address ?? "");
   const [dateOfBirth, setDateOfBirth] = useState(user.dateOfBirth ?? "");
@@ -45,7 +47,7 @@ export function AdminUserEdit({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "edit_profile", userId: user.id, firstName, lastName, phone, departmentId,
-          address, dateOfBirth, nationality, nextOfKinName, nextOfKinRelationship, nextOfKinPhone, nextOfKinAddress,
+          address, dateOfBirth, gender: gender || null, age: age ? Number(age) : null, nationality, nextOfKinName, nextOfKinRelationship, nextOfKinPhone, nextOfKinAddress,
           ...(user.role === "student" || user.role === "applicant" ? {
             studyFormat, studyDurationMonths: studyDurationMonths === "" ? null : Number(studyDurationMonths), requestedIntake, isInternational,
           } : {}),
@@ -74,9 +76,11 @@ export function AdminUserEdit({
         <label className="grid gap-1 text-xs">First name<input className="glass rounded-md px-2 py-1.5" value={firstName} onChange={(event) => setFirstName(event.target.value)} maxLength={100} required /></label>
         <label className="grid gap-1 text-xs">Last name<input className="glass rounded-md px-2 py-1.5" value={lastName} onChange={(event) => setLastName(event.target.value)} maxLength={100} required /></label>
         <label className="grid gap-1 text-xs">Phone<input className="glass rounded-md px-2 py-1.5" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={40} /></label>
+        <label className="grid gap-1 text-xs">Gender<select className="glass rounded-md px-2 py-1.5" value={gender} onChange={(event) => setGender(event.target.value)}><option value="">Not recorded</option><option value="female">Female</option><option value="male">Male</option></select></label>
+        <label className="grid gap-1 text-xs">Age<input className="glass rounded-md px-2 py-1.5" type="number" min="5" max="120" value={age} onChange={(event) => setAge(event.target.value)} /></label>
         <label className="grid gap-1 text-xs">Date of birth<input className="glass rounded-md px-2 py-1.5" type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} /></label>
         <label className="grid gap-1 text-xs">Nationality<input className="glass rounded-md px-2 py-1.5" value={nationality} onChange={(event) => setNationality(event.target.value)} maxLength={100} /></label>
-        <label className="grid gap-1 text-xs">Address<textarea className="glass rounded-md px-2 py-1.5" value={address} onChange={(event) => setAddress(event.target.value)} maxLength={500} rows={2} /></label>
+        <label className="grid gap-1 text-xs">Residence<textarea className="glass rounded-md px-2 py-1.5" value={address} onChange={(event) => setAddress(event.target.value)} maxLength={500} rows={2} /></label>
         <fieldset className="grid gap-2 rounded-lg border border-[var(--border)] p-2">
           <legend className="px-1 text-xs font-semibold">Next of kin</legend>
           <label className="grid gap-1 text-xs">Name<input className="glass rounded-md px-2 py-1.5" value={nextOfKinName} onChange={(event) => setNextOfKinName(event.target.value)} maxLength={160} /></label>

@@ -2,6 +2,74 @@ import path from "node:path";
 import sharp from "sharp";
 import { readStudentPhoto } from "@/lib/student-photos";
 import { DLA_STAMP_FONT } from "@/lib/dla-stamp-font";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+
+export async function createStudentIdCardPdf(input: {
+  name: string; registrationNumber: string; department: string; level: string; status: string;
+  issued: string; photoJpeg: Uint8Array; logoJpeg: Uint8Array; qrPng: Uint8Array;
+}) {
+  const pdf = await PDFDocument.create();
+  // ISO/IEC 7810 ID-1 card size: 85.60 × 53.98 mm.
+  const page = pdf.addPage([242.65, 153.02]);
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const logo = await pdf.embedJpg(input.logoJpeg);
+  const photo = await pdf.embedJpg(input.photoJpeg);
+  const qr = await pdf.embedPng(input.qrPng);
+  const navy = rgb(0.055, 0.16, 0.29);
+  const gold = rgb(0.82, 0.63, 0.22);
+  page.drawRectangle({ x: 0, y: 0, width: 242.65, height: 153.02, color: rgb(0.98, 0.97, 0.93), borderColor: navy, borderWidth: 2 });
+  page.drawRectangle({ x: 0, y: 129, width: 242.65, height: 24, color: navy });
+  page.drawImage(logo, { x: 8, y: 133, width: 30, height: 16 });
+  page.drawText("DREAM LANGUAGES UGANDA", { x: 42, y: 141, size: 9, font: bold, color: rgb(1, 1, 1) });
+  page.drawText("STUDENT IDENTITY CARD", { x: 42, y: 132, size: 6.2, font: regular, color: gold });
+  page.drawImage(photo, { x: 188, y: 46, width: 43, height: 58 });
+  page.drawRectangle({ x: 188, y: 45, width: 43, height: 59, borderColor: gold, borderWidth: 1 });
+  page.drawText(input.name.slice(0, 28), { x: 12, y: 111, size: 10, font: bold, color: navy });
+  page.drawText("REGISTRATION NUMBER", { x: 12, y: 96, size: 5.5, font: bold, color: rgb(0.35, 0.4, 0.46) });
+  page.drawText(input.registrationNumber.slice(0, 28), { x: 12, y: 87, size: 8, font: bold, color: navy });
+  page.drawText(`LANGUAGE: ${input.department}`.slice(0, 35), { x: 12, y: 72, size: 6.8, font: regular, color: navy });
+  page.drawText(`LEVEL: ${input.level}`.slice(0, 35), { x: 12, y: 62, size: 6.8, font: regular, color: navy });
+  page.drawImage(qr, { x: 12, y: 10, width: 30, height: 30 });
+  page.drawText("Scan to verify student identity", { x: 47, y: 32, size: 5.5, font: regular, color: navy });
+  page.drawText(`STATUS: ${input.status.toUpperCase()}`.slice(0, 28), { x: 47, y: 22, size: 6, font: bold, color: navy });
+  page.drawText(`ISSUED: ${input.issued}`, { x: 47, y: 12, size: 5.5, font: regular, color: navy });
+  page.drawRectangle({ x: 0, y: 0, width: 242.65, height: 4, color: gold });
+  return new Uint8Array(await pdf.save());
+}
+
+export async function createDlaFormPdf(title: string, lines: string[], logoJpeg: Uint8Array) {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595.28, 841.89]);
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const logo = await pdf.embedJpg(logoJpeg);
+  const navy = rgb(0.055, 0.16, 0.29);
+  const gold = rgb(0.82, 0.63, 0.22);
+  page.drawRectangle({ x: 0, y: 715, width: 595.28, height: 126.89, color: navy });
+  page.drawRectangle({ x: 0, y: 710, width: 595.28, height: 5, color: gold });
+  page.drawImage(logo, { x: 42, y: 751, width: 70, height: 58 });
+  page.drawText("DREAM LANGUAGES UGANDA", { x: 132, y: 790, size: 18, font: bold, color: rgb(1, 1, 1) });
+  page.drawText("LEARN. GROW. BELONG.", { x: 134, y: 769, size: 10, font: bold, color: gold });
+  page.drawText(title.toUpperCase().slice(0, 48), { x: 42, y: 678, size: 17, font: bold, color: navy });
+  page.drawLine({ start: { x: 42, y: 664 }, end: { x: 553, y: 664 }, thickness: 1, color: gold });
+  let y = 640;
+  for (const rawLine of lines) {
+    if (!rawLine.trim()) { y -= 10; continue; }
+    const words = rawLine.split(/\s+/); let current = "";
+    for (const word of words) {
+      const next = current ? `${current} ${word}` : word;
+      if (regular.widthOfTextAtSize(next, 10.5) > 510 && current) {
+        page.drawText(current, { x: 44, y, size: 10.5, font: regular, color: navy }); y -= 18; current = word;
+      } else current = next;
+    }
+    if (current) { page.drawText(current, { x: 44, y, size: 10.5, font: regular, color: navy }); y -= 18; }
+  }
+  page.drawLine({ start: { x: 42, y: 54 }, end: { x: 553, y: 54 }, thickness: 1, color: gold });
+  page.drawText("Dream Languages And Adult Literacy Uganda Limited · Kampala, Uganda", { x: 42, y: 36, size: 8, font: regular, color: rgb(0.35, 0.4, 0.46) });
+  page.drawText("dreamlanguagesug.online", { x: 430, y: 36, size: 8, font: regular, color: navy });
+  return new Uint8Array(await pdf.save());
+}
 
 function pdfText(value: string) {
   return value
@@ -324,6 +392,7 @@ export type PaymentReceiptPdfData = {
   issuedAt: string;
   logoJpeg: Uint8Array;
   stampJpeg: Uint8Array;
+  studentPhotoJpeg?: Uint8Array;
 };
 
 /** Branded, single page payment receipt matching the DLA report document identity. */
@@ -332,6 +401,7 @@ export function createPaymentReceiptPdf(data: PaymentReceiptPdfData) {
   if (!logo) throw new Error("The receipt logo is invalid.");
   const stamp = getJpegInfo(data.stampJpeg);
   if (!stamp) throw new Error("The official DLA receipt stamp is invalid.");
+  const studentPhoto = data.studentPhotoJpeg ? getJpegInfo(data.studentPhotoJpeg) : null;
 
   const commands: string[] = [];
   const rect = (x: number, y: number, w: number, h: number, color: string) => commands.push(`${color} rg ${x} ${y} ${w} ${h} re f`);
@@ -355,9 +425,10 @@ export function createPaymentReceiptPdf(data: PaymentReceiptPdfData) {
 
   rect(38, 430, 519, 119, "0.96 0.97 0.98");
   text("STUDENT", 55, 525, 8, true, "0.35 0.41 0.49");
-  text(data.studentName, 55, 505, 13, true);
-  text(`Registration number: ${data.registrationNumber}`, 55, 485, 9);
-  text(`Invoice: ${data.invoiceNumber}`, 55, 467, 9);
+  text(data.studentName.slice(0, 46), 55, 505, 12, true);
+  text(`Registration number: ${data.registrationNumber}`.slice(0, 56), 55, 485, 8);
+  text(`Invoice: ${data.invoiceNumber}`.slice(0, 56), 55, 467, 8);
+  if (studentPhoto && data.studentPhotoJpeg) commands.push("q 55 0 0 76 485 450 cm /StudentPhoto Do Q");
 
   rect(38, 352, 519, 54, "0.08 0.20 0.38");
   text("TOTAL RECEIVED", 55, 385, 9, true, "0.94 0.82 0.52");
@@ -391,13 +462,17 @@ export function createPaymentReceiptPdf(data: PaymentReceiptPdfData) {
     "<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /DlaLogo 7 0 R /DlaStamp 8 0 R >> >> /Contents 6 0 R >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /DlaLogo 7 0 R /DlaStamp 8 0 R${studentPhoto ? " /StudentPhoto 9 0 R" : ""} >> >> /Contents 6 0 R >>`,
     `<< /Length ${Buffer.byteLength(stream, "ascii")} >>\nstream\n${stream}\nendstream`,
   ];
   const logoHeader = Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${logo.width} /Height ${logo.height} /ColorSpace /${logo.colorSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length ${data.logoJpeg.byteLength} >>\nstream\n`, "ascii");
   objects.push(Buffer.concat([logoHeader, Buffer.from(data.logoJpeg), Buffer.from("\nendstream", "ascii")]));
   const stampHeader = Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${stamp.width} /Height ${stamp.height} /ColorSpace /${stamp.colorSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length ${data.stampJpeg.byteLength} >>\nstream\n`, "ascii");
   objects.push(Buffer.concat([stampHeader, Buffer.from(data.stampJpeg), Buffer.from("\nendstream", "ascii")]));
+  if (studentPhoto && data.studentPhotoJpeg) {
+    const photoHeader = Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${studentPhoto.width} /Height ${studentPhoto.height} /ColorSpace /${studentPhoto.colorSpace} /BitsPerComponent 8 /Filter /DCTDecode /Length ${data.studentPhotoJpeg.byteLength} >>\nstream\n`, "ascii");
+    objects.push(Buffer.concat([photoHeader, Buffer.from(data.studentPhotoJpeg), Buffer.from("\nendstream", "ascii")]));
+  }
   const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n", "ascii")];
   const offsets = [0];
   let offset = chunks[0].length;

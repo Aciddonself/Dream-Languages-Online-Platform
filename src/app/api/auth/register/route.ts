@@ -16,6 +16,8 @@ const schema = z.object({
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
   phone: z.string().trim().max(32).optional(),
+  gender: z.enum(["female", "male"]),
+  age: z.coerce.number().int().min(5).max(120),
   departmentId: z.string().uuid(),
   address: z.string().trim().max(500).optional(),
   dateOfBirth: z.string().optional(),
@@ -53,6 +55,8 @@ export async function POST(request: Request) {
       firstName: form.get("firstName"),
       lastName: form.get("lastName"),
       phone: form.get("phone"),
+      gender: form.get("gender"),
+      age: form.get("age"),
       departmentId: form.get("departmentId"),
       address: form.get("address"),
       dateOfBirth: form.get("dateOfBirth"),
@@ -94,7 +98,7 @@ export async function POST(request: Request) {
   }
 
   const {
-    email, firstName, lastName, phone, departmentId, address, dateOfBirth, nationality,
+    email, firstName, lastName, phone, gender, age, departmentId, address, dateOfBirth, nationality,
     nextOfKinName, nextOfKinRelationship, nextOfKinPhone, nextOfKinAddress, studyFormat,
     studyDurationMonths, studyMode, requestedIntake, isInternational,
   } = parsed.data;
@@ -112,6 +116,8 @@ export async function POST(request: Request) {
       firstName,
       lastName,
       phone,
+      gender,
+      age,
       departmentId: departmentId || null,
       displayName: `${firstName} ${lastName}`,
       registrationNumber: await nextRegistrationNumber(tx),

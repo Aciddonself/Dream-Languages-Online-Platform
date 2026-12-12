@@ -196,6 +196,7 @@ export default async function StudentDashboard() {
             </GlassButton>
           </Link>
           <Link href="/api/portal/documents/admission"><GlassButton variant="glass">Admission form PDF</GlassButton></Link>
+          <Link href="/api/portal/documents/registration"><GlassButton variant="glass">Print registration form</GlassButton></Link>
           {publishedResults.length > 0 && <Link href="/api/portal/documents/results"><GlassButton>Test & exam results PDF</GlassButton></Link>}
         </div>
       </div>
@@ -234,6 +235,26 @@ export default async function StudentDashboard() {
           )}
         </div>
       )}
+
+      <GlassCard className="mb-6 flex flex-wrap items-center justify-between gap-4 p-5" strong>
+        <div>
+          <div className="mb-3 font-semibold">Student identity card</div>
+          <StudentIdCard
+            name={user.displayName ?? "Student"}
+            registrationNumber={registrationNumber}
+            department={enrollment?.departmentName ?? "Pending placement"}
+            level={enrollment?.levelName ?? "Not assigned"}
+            photoUrl={user.avatarUrl ?? undefined}
+            verificationUrl={`${process.env.NEXT_PUBLIC_APP_URL ?? "https://dreamlanguagesug.online"}/verify/student/${user.id}`}
+          />
+        </div>
+        <div className="grid gap-3">
+          <ProfilePhotoControl />
+          {user.avatarStorageKey && user.documentStampedAt ? (
+            <Link href="/api/portal/documents/id" className="btn-glass btn-glass-primary inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold">Download printable student ID</Link>
+          ) : <p className="max-w-sm text-xs text-[var(--warning)]">Upload a passport photo and ask an administrator or the Head of Academics to stamp your ID.</p>}
+        </div>
+      </GlassCard>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <GlassCard className="p-5">
@@ -313,26 +334,6 @@ export default async function StudentDashboard() {
             </ul>
           </div>
         </GlassCard> : <GlassCard className="p-5 md:col-span-2"><div className="font-semibold">Class schedule</div><p className="mt-2 text-sm opacity-70">Your timetable and live classes open after fees are cleared or an administrator records an exception.</p></GlassCard>}
-        <GlassCard className="p-5">
-          <div className="font-semibold mb-3">Digital ID Card</div>
-          <StudentIdCard
-            name={user.displayName ?? "Student"}
-            registrationNumber={registrationNumber}
-            department={enrollment?.departmentName ?? "Pending placement"}
-            level={enrollment?.levelName ?? "Not assigned"}
-            photoUrl={user.avatarUrl ?? undefined}
-          />
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <ProfilePhotoControl />
-            {user.avatarStorageKey && user.documentStampedAt ? (
-              <Link href="/api/portal/documents/id" className="btn-glass btn-glass-primary inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold">Download digital ID</Link>
-            ) : (
-              <p className="text-xs text-[var(--warning)]">
-                {user.avatarStorageKey ? "Your photo is saved. Ask an administrator or the Head of Academics to stamp your ID and report cards." : "Upload a passport photo, then ask an administrator or the Head of Academics to stamp your ID."}
-              </p>
-            )}
-          </div>
-        </GlassCard>
       </div>
 
       <WeeklyClassTimetable sessions={upcomingSessions.map((session): WeeklyClass => ({
@@ -346,11 +347,6 @@ export default async function StudentDashboard() {
         className: session.className,
         publicationStatus: "published",
       }))} href="/student/timetable" />
-
-      <GlassCard className="p-5 mb-6" strong>
-        <div className="text-sm opacity-70">Official student registration number</div>
-        <div className="font-mono text-xl font-semibold">{registrationNumber}</div>
-      </GlassCard>
 
       <GlassCard className="p-6">
         <div className="font-semibold mb-3">Announcements</div>

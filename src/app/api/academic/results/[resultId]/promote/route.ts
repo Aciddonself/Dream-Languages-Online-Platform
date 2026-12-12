@@ -1,8 +1,8 @@
-import { and, asc, count, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLogs, classes, enrolments, exams, levels, results } from "@/db/schema";
+import { auditLogs, classes, enrolments, exams, feeSchedules, feeStructures, levels, results } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { clientIp } from "@/lib/rate-limit";
 
@@ -55,6 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
         programmeId: classes.programmeId,
         levelId: classes.levelId,
         levelOrder: levels.order,
+        levelName: levels.name,
       }).from(enrolments)
         .innerJoin(classes, eq(enrolments.classId, classes.id))
         .leftJoin(levels, eq(classes.levelId, levels.id))
@@ -118,6 +119,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
         await tx.update(enrolments).set({ status: "active", enrolledAt: promotedAt }).where(eq(enrolments.id, existingTargetEnrollment.id));
       } else {
         await tx.insert(enrolments).values({ studentId: failed.studentId, classId: target.id, status: "active" });
+      }
+      const balances = await tx.select({ id: feeSchedules.id, amount: feeSchedules.amount, paid: feeSchedules.paid, currency: feeSchedules.currency, status: feeSchedules.status, feeStructureId: feeSchedules.feeStructureId })
+        .from(feeSchedules).leftJoin(feeStructures, eq(feeSchedules.feeStructureId, feeStructures.id)).where(and(
+          eq(feeSchedules.studentId, failed.studentId),
+          or(eq(feeStructures.levelId, current.levelId), isNull(feeSchedules.feeStructureId)),
+          sql`${feeSchedules.amount} > ${feeSchedules.paid}`,
+        ));
+      for (const schedule of balances) {
+        const carriedAmount = Math.max(0, Number(schedule.amount) - Number(schedule.paid));
+        if (!carriedAmount) continue;
+        const [structure] = await tx.insert(feeStructures).values({
+          levelId: nextLevel.id,
+          programmeId: current.programmeId,
+          name: `Balance carried forward from ${current.levelName ?? "previous level"}`,
+          amount: carriedAmount,
+          currency: schedule.currency,
+        }).returning({ id: feeStructures.id });
+        await tx.update(feeSchedules).set({ feeStructureId: structure.id, amount: carriedAmount, paid: 0, status: "unpaid" }).where(eq(feeSchedules.id, schedule.id));
+        await tx.insert(auditLogs).values({
+          actorId: actor.id, action: "carry_fee_balance_to_promoted_level", entityType: "fee_schedule", entityId: schedule.id,
+          before: { amount: schedule.amount, paid: schedule.paid, currency: schedule.currency, feeStructureId: schedule.feeStructureId, status: schedule.status },
+          after: { amount: carriedAmount, paid: 0, currency: schedule.currency, levelId: nextLevel.id, levelName: nextLevel.name, carriedFrom: current.levelName },
+        });
       }
       await tx.insert(auditLogs).values({
         actorId: actor.id,

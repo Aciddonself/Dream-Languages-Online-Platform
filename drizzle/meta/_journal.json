@@ -183,6 +183,27 @@
       "when": 1796996740869,
       "tag": "0025_repair_results_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797062400000,
+      "tag": "0026_student_demographics",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797062460000,
+      "tag": "0027_library_borrow_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797062520000,
+      "tag": "0028_outgoing_invoices",
+      "breakpoints": true
     }
   ]
 }

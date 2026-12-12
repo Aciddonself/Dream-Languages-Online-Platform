@@ -115,6 +115,8 @@ export const users = pgTable(
     firstName: text("first_name"),
     lastName: text("last_name"),
     phone: text("phone"),
+    gender: varchar("gender", { length: 16 }),
+    age: integer("age"),
     avatarUrl: text("avatar_url"),
     avatarStorageKey: text("avatar_storage_key"),
     address: text("address"),
@@ -306,6 +308,17 @@ export const materials = pgTable("materials", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const libraryRequests = pgTable("library_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  materialId: uuid("material_id").notNull().references(() => materials.id, { onDelete: "cascade" }),
+  studentId: uuid("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  requestedAt: timestamp("requested_at").defaultNow().notNull(),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at"),
+  expiresAt: timestamp("expires_at"),
+}, (t) => [index("library_requests_status_idx").on(t.status, t.requestedAt), index("library_requests_student_idx").on(t.studentId, t.materialId)]);
+
 export const classRecordings = pgTable("class_recordings", {
   id: uuid("id").defaultRandom().primaryKey(),
   classId: uuid("class_id").notNull().references(() => classes.id, { onDelete: "cascade" }),
@@ -490,6 +503,21 @@ export const receipts = pgTable(
   },
   (t) => [uniqueIndex("receipt_payment_unique").on(t.paymentId)]
 );
+
+export const outgoingInvoices = pgTable("outgoing_invoices", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  invoiceNumber: varchar("invoice_number", { length: 64 }).notNull().unique(),
+  recipientName: text("recipient_name").notNull(),
+  recipientEmail: varchar("recipient_email", { length: 255 }),
+  recipientPhone: text("recipient_phone"),
+  purpose: text("purpose").notNull(),
+  amount: integer("amount").notNull(),
+  currency: varchar("currency", { length: 8 }).notNull().default("UGX"),
+  paymentReference: text("payment_reference"),
+  paidAt: timestamp("paid_at").notNull(),
+  recordedBy: uuid("recorded_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [index("outgoing_invoices_paid_idx").on(t.paidAt), index("outgoing_invoices_recipient_idx").on(t.recipientName)]);
 
 export const holds = pgTable("holds", {
   id: uuid("id").defaultRandom().primaryKey(),
