@@ -9,6 +9,9 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
       <GlassCard className="max-w-md p-8 text-center space-y-4">
         <h1 className="display-font text-2xl font-bold">Something went wrong</h1>
         <p className="text-sm opacity-75">Please try again. If the problem continues, contact DLA.</p>
+        {process.env.NODE_ENV === "production" && error.digest && (
+          <p className="text-xs opacity-70">Reference: <code>{error.digest}</code></p>
+        )}
         {process.env.NODE_ENV !== "production" && (
           <pre className="text-left text-xs whitespace-pre-wrap break-words opacity-80">{error.message}{error.digest ? `\ndigest: ${error.digest}` : ""}</pre>
         )}

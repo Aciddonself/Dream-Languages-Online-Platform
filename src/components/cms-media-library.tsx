@@ -55,6 +55,8 @@ export function CmsMediaLibrary({ slots: initialSlots }: { slots: typeof SITE_IM
     event.preventDefault();
     const formElement = event.currentTarget;
     if (!file) { setError("Choose an image to upload."); return; }
+    const destination = slots.find((slot) => slot.id === selectedSlot)?.label;
+    if (selectedSlot !== "none" && !window.confirm(`Publish this image to the ${destination ?? "selected"} location on the public website?`)) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const form = new FormData();
@@ -75,6 +77,8 @@ export function CmsMediaLibrary({ slots: initialSlots }: { slots: typeof SITE_IM
   async function assign(asset: Asset) {
     if (selectedSlot === "none") { setError("Choose a website location before using a library image."); return; }
     if (!altText.trim()) { setError("Add an image description for accessibility."); return; }
+    const destination = slots.find((slot) => slot.id === selectedSlot)?.label;
+    if (!window.confirm(`Replace the ${destination ?? "selected"} website image with “${asset.name}”? This change will appear publicly.`)) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const response = await fetch("/api/admin/media", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: asset.path, slot: selectedSlot, altText }) });

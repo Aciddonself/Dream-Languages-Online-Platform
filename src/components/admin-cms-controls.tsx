@@ -76,6 +76,7 @@ export function AdminNewsCreate() {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    if (data.get("status") === "published" && !window.confirm("Publish this news item and its media on the public DLA website now? You can unpublish or archive it later.")) return;
     setBusy(true);
     setError("");
     setSuccess("");
@@ -147,6 +148,7 @@ export function AdminNewsEditor({ post }: { post: { id: string; title: string; s
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    if (data.get("status") === "published" && !window.confirm("Publish or update this news story on the public DLA website?")) return;
     setBusy(true); setError("");
     try {
       await submitCms("/api/admin/cms", "PATCH", {
@@ -191,6 +193,7 @@ export function AdminCmsPageCreate() {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    if (data.get("status") === "published" && !window.confirm("Publish this page on the public DLA website now? You can unpublish it later.")) return;
     setBusy(true);
     setError("");
     try {
@@ -238,6 +241,7 @@ export function AdminCmsPageEditor({ page }: { page: CmsPage }) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    if (data.get("status") === "published" && !window.confirm("Save and publish these page changes on the public DLA website?")) return;
     setBusy(true);
     setError("");
     try {
@@ -291,6 +295,10 @@ export function AdminReviewDecision({ reviewId }: { reviewId: string }) {
   const [busy, setBusy] = useState(false);
 
   async function decide(action: "approve_review" | "reject_review") {
+    const prompt = action === "approve_review"
+      ? "Approve and publish this visitor review on the public DLA website?"
+      : "Reject this review and keep it off the public DLA website?";
+    if (!window.confirm(prompt)) return;
     setBusy(true);
     setError("");
     try {

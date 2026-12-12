@@ -36,7 +36,9 @@ export function AdminShopControl() {
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(""); setMessage("");
+    event.preventDefault();
+    if (form.published && !window.confirm("Publish this shop item to the public My DLA Shop page?")) return;
+    setBusy(true); setError(""); setMessage("");
     try {
       const response = await fetch("/api/admin/shop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: editing ? "update" : "create", ...(editing ? { id: editing } : {}), ...form, price: Number(form.price) }) });
       const result = await response.json() as { error?: string | { fieldErrors?: Record<string, string[]> } };
