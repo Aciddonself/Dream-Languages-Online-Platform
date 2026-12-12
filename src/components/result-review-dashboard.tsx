@@ -16,7 +16,7 @@ function findDatabaseErrorCode(error: unknown): string {
     visited.add(current);
     const candidate = current as { code?: unknown; sqlState?: unknown; sqlstate?: unknown; cause?: unknown; originalError?: unknown };
     const code = candidate.code ?? candidate.sqlState ?? candidate.sqlstate;
-    if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
+    if (typeof code === "string" && (/^[0-9A-Z]{5}$/.test(code) || /^[A-Z][A-Z0-9_]{1,19}$/.test(code))) return code;
     current = candidate.cause ?? candidate.originalError;
   }
   return "";
@@ -30,14 +30,28 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
   } catch (error) {
     console.error("Could not load academic result review dashboard:", error);
     const errorCode = findDatabaseErrorCode(error);
-    const databaseDetail = errorCode === "42703" || errorCode === "42P01"
-      ? `The database reports a missing column or table (SQLSTATE ${errorCode}).`
-      : errorCode ? `Database request failed with SQLSTATE ${errorCode}.` : "";
+    const databaseDetail = errorCode === "42703"
+      ? "The database is missing a required result column."
+      : errorCode === "42P01"
+        ? "The database is missing a required table."
+        : errorCode === "28P01"
+          ? "The production database rejected its configured credentials."
+          : errorCode === "3D000"
+            ? "The configured production database does not exist."
+            : errorCode === "ENOTFOUND"
+              ? "The production database hostname could not be resolved."
+              : errorCode === "ECONNREFUSED"
+                ? "The production database refused the connection."
+                : errorCode === "ETIMEDOUT"
+                  ? "The connection to the production database timed out."
+                  : errorCode === "ECONNRESET"
+                    ? "The production database connection was reset."
+                    : errorCode ? `The database request failed with code ${errorCode}.` : "";
     return <PortalShell title={title} nav={[]}>
       <h1 className="display-font mb-2 text-3xl font-bold">Results review and publishing</h1>
       <GlassCard className="p-5" strong>
         <h2 className="font-semibold">Results could not be loaded</h2>
-        <p className="mt-2 text-sm opacity-75">{databaseDetail || "The results query failed while reading the production database."} Railway is configured to apply pending database migrations before starting the app. Check the Railway deployment’s pre-deploy logs for <code>npm run db:migrate</code>. If it completed successfully, the Railway runtime logs will show the specific error after “Could not load academic result review dashboard.”</p>
+        <p className="mt-2 text-sm opacity-75">{databaseDetail || "The results query failed while reading the production database; no database error code was available."}{errorCode && <span className="ml-1">Diagnostic code: <code>{errorCode}</code>.</span>} Check Railway’s pre-deploy logs for <code>npm run db:migrate</code> and the runtime logs for “Could not load academic result review dashboard.” The database URL configured in Railway must point to the same Supabase project used by the live LMS.</p>
       </GlassCard>
     </PortalShell>;
   }
