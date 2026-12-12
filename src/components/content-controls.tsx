@@ -18,6 +18,7 @@ export function PartnerAdd() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!window.confirm("Add this partner to the public DLA website?")) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     setBusy(true);
@@ -48,7 +49,7 @@ export function PartnerRemove({ id, name }: { id: string; name: string }) {
   const [busy, setBusy] = useState(false);
 
   async function remove() {
-    if (!window.confirm(`Remove ${name} from the website?`)) return;
+    if (!window.confirm(`Remove “${name}” from the public DLA website?`)) return;
     setBusy(true);
     try {
       await post("/api/admin/content", { action: "remove_partner", id });

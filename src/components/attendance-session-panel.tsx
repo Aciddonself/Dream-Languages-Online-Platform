@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { GlassButton, GlassCard } from "@/components/ui/glass";
 import Image from "next/image";
 
@@ -14,6 +15,7 @@ type SessionOption = {
   liveEndedAt: string | null;
   teacherCheckInAt?: string | null;
   teacherCheckOutAt?: string | null;
+  teacherAttendanceStatus?: string | null;
   meetUrl: string | null;
 };
 
@@ -29,6 +31,7 @@ type AttendanceState = {
   roster?: {
     studentId: string;
     name: string;
+    studyMode: string | null;
     avatarUrl: string | null;
     status: string | null;
     checkInAt: string | null;
@@ -39,16 +42,19 @@ type AttendanceState = {
 };
 
 function time(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
+  return value ? new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Not recorded";
 }
 
 export function AttendanceSessionPanel({
   sessions,
   audience,
+  canManageTeacherAttendance = false,
 }: {
   sessions: SessionOption[];
   audience: "student" | "teacher";
+  canManageTeacherAttendance?: boolean;
 }) {
+  const router = useRouter();
   const [states, setStates] = useState<Record<string, AttendanceState>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -97,6 +103,7 @@ export function AttendanceSessionPanel({
         return false;
       }
       await refresh(sessionId);
+      router.refresh();
       return true;
     } catch {
       setErrors((current) => ({ ...current, [sessionId]: "Unable to update attendance. Check your connection." }));
@@ -104,6 +111,12 @@ export function AttendanceSessionPanel({
     } finally {
       setBusy((current) => ({ ...current, [sessionId]: false }));
     }
+  }
+
+  function recordTeacherStatus(sessionId: string, status: "present" | "absent") {
+    const reason = window.prompt(`Reason for marking the teacher ${status}:`);
+    if (!reason?.trim()) return;
+    void act(sessionId, "teacher_attendance", undefined, { status, reason: reason.trim() });
   }
 
   function localDateTime(value: string) {
@@ -154,7 +167,7 @@ export function AttendanceSessionPanel({
                   </>
                 ) : (
                   <>
-                    {session.meetUrl && live && <a className="btn-glass btn-glass-primary rounded-xl px-4 py-2 font-semibold" href={session.meetUrl} target="_blank" rel="noreferrer">Join class</a>}
+                    {session.meetUrl && live && <a className="btn-glass btn-glass-primary rounded-xl px-4 py-2 font-semibold" href={session.meetUrl}>Join class</a>}
                     {live && !attendee?.checkInAt && <GlassButton disabled={busy[session.id]} onClick={() => void act(session.id, "check_in")}>Check in</GlassButton>}
                     {live && attendee?.checkInAt && !attendee.checkOutAt && <GlassButton variant="glass" disabled={busy[session.id]} onClick={() => void act(session.id, "check_out")}>Check out</GlassButton>}
                   </>
@@ -164,15 +177,17 @@ export function AttendanceSessionPanel({
 
             {audience === "teacher" ? (
               <>
-                <p className="mt-3 text-sm opacity-70">Teacher check-in {time(current.teacherCheckInAt)} · check-out {time(current.teacherCheckOutAt)}</p>
+                <p className="mt-3 text-sm opacity-70">Teacher attendance: {current.teacherAttendanceStatus ?? (current.teacherCheckInAt ? "Present" : "Not recorded")} · check-in {time(current.teacherCheckInAt)} · check-out {time(current.teacherCheckOutAt)}</p>
+                {canManageTeacherAttendance && current.liveEndedAt && <div className="mt-2 flex flex-wrap gap-2"><GlassButton variant="glass" disabled={busy[session.id]} onClick={() => recordTeacherStatus(session.id, "present")}>Record teacher present</GlassButton><GlassButton variant="glass" disabled={busy[session.id]} onClick={() => recordTeacherStatus(session.id, "absent")}>Record teacher absent</GlassButton></div>}
                 {state?.roster?.length ? (
                   <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[560px] text-sm">
-                      <thead><tr className="text-left opacity-65"><th className="py-2">Student</th><th>Attendance</th><th>In</th><th>Out</th><th>Rate</th><th>Review</th></tr></thead>
+                    <table className="w-full min-w-[660px] text-sm">
+                      <thead><tr className="text-left opacity-65"><th className="py-2">Student</th><th>Study mode</th><th>Attendance</th><th>In</th><th>Out</th><th>Rate</th><th>Review</th></tr></thead>
                       <tbody>
                         {state.roster.map((student) => (
                           <tr key={student.studentId} className="border-t border-white/10">
-                            <td className="py-2"><span className="flex items-center gap-2">{student.avatarUrl && <Image src={student.avatarUrl} alt="" width={32} height={32} unoptimized className="h-8 w-8 rounded-full object-cover" />} {student.name}</span></td>
+                            <td className="py-2"><span className="flex items-center gap-2">{student.avatarUrl && <Image src={student.avatarUrl} alt="" width={32} height={32} unoptimized className="h-8 w-8 rounded-full bg-[var(--surface)] object-contain" />} {student.name}</span></td>
+                            <td>{student.studyMode === "online" ? "Online" : student.studyMode === "physical" ? "Physical" : "Not specified"}</td>
                             <td>{student.confirmedAt ? student.status : student.checkInAt ? "Needs confirmation" : student.status ?? "Not checked in"}</td>
                             <td>{time(student.checkInAt)}</td>
                             <td>{time(student.checkOutAt)}</td>
@@ -201,7 +216,7 @@ export function AttendanceSessionPanel({
                     </form>
                   ) : null;
                 })()}
-                {session.meetUrl && <a className="mt-3 inline-block text-sm font-semibold underline" href={session.meetUrl} target="_blank" rel="noreferrer">Open private class meeting</a>}
+                {session.meetUrl && <a className="mt-3 inline-block text-sm font-semibold underline" href={session.meetUrl}>Open private class meeting</a>}
               </>
             ) : (
               <div className="mt-3 text-sm opacity-70">

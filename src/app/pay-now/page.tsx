@@ -2,6 +2,9 @@ import { db } from "@/db";
 import { settings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { GlassCard } from "@/components/ui/glass";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Official School Payment Details", robots: { index: false, follow: false } };
 
 export const dynamic = "force-dynamic";
 

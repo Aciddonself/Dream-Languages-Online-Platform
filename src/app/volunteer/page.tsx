@@ -1,5 +1,12 @@
 import { GlassCard } from "@/components/ui/glass";
 import { TeacherApplicationForm } from "@/components/teacher-application-form";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Teach with Dream Languages Uganda",
+  description: "Apply to teach or volunteer with Dream Languages Uganda. We welcome qualified language educators who want to help learners grow.",
+  alternates: { canonical: "/volunteer" },
+};
 
 export default function VolunteerTeacherPage() {
   return (

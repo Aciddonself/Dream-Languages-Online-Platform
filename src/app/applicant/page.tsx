@@ -12,21 +12,26 @@ const nav = [
 
 export default async function ApplicantDashboard() {
   const user = await requireRole(["applicant", "student", "super_admin"]);
+  const greetingName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "there";
   const steps = ["Submitted", "Documents Review", "Interview/Placement Test", "Approved", "Fees", "Enrolled"];
   return (
     <PortalShell title="Applicant Portal" nav={nav}>
       <div className="mb-6">
         <h1 className="display-font text-3xl font-bold">Application Tracker</h1>
-        <p className="text-sm opacity-60">Track your admission progress.</p>
+        <p className="text-sm opacity-60">Welcome, {greetingName}. Track your admission progress here.</p>
       </div>
       <GlassCard className="p-5 mb-4 flex flex-wrap items-center justify-between gap-4" strong>
         <div>
           <div className="text-sm opacity-70">Application registration number</div>
           <div className="font-mono text-lg font-semibold">{user?.registrationNumber ?? "Pending assignment"}</div>
         </div>
-        <Link href="/api/portal/documents/admission">
-          <GlassButton>Download admission form (PDF)</GlassButton>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/api/portal/documents/admission"><GlassButton>Download admission form (PDF)</GlassButton></Link>
+          <Link href="/api/portal/documents/registration"><GlassButton variant="glass">Print DLA registration form</GlassButton></Link>
+          <a href="/forms/DLA_Student_Registration_Form_2027.docx" download><GlassButton variant="glass">Download original Word form</GlassButton></a>
+          <Link href="/student-rules"><GlassButton variant="glass">Student rules</GlassButton></Link>
+          <Link href="/api/portal/documents/student-rules"><GlassButton variant="glass">Download rules PDF</GlassButton></Link>
+        </div>
       </GlassCard>
       <GlassCard className="p-6 mb-4">
         <div className="flex flex-wrap gap-2 items-center">
@@ -41,7 +46,7 @@ export default async function ApplicantDashboard() {
       <div className="grid md:grid-cols-2 gap-4">
         <GlassCard className="p-6">
           <div className="font-semibold mb-2">Placement Test</div>
-          <p className="text-sm opacity-70 mb-3">Take your CEFR placement test (A1–C2) to be placed at the right level.</p>
+          <p className="text-sm opacity-70 mb-3">Take your CEFR placement test from A1 to C2 to find the right level for you.</p>
           <button className="btn-glass btn-glass-primary px-4 py-2 rounded-xl font-semibold">Start Test</button>
         </GlassCard>
         <GlassCard className="p-6">

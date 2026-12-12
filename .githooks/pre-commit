@@ -1,7 +1,17 @@
 #!/bin/sh
 # Enable with: git config core.hooksPath .githooks
 if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks protect --staged --redact --config .gitleaks.toml || { echo "gitleaks found a possible secret. Commit blocked."; exit 1; }
+  gitleaks protect --staged --redact --config .gitleaks.toml
+  scan_status=$?
+  if [ "$scan_status" -eq 0 ]; then
+    exit 0
+  elif [ "$scan_status" -eq 1 ]; then
+    echo "Gitleaks detected a possible secret in staged changes. Commit blocked; inspect the finding before proceeding."
+    exit 1
+  else
+    echo "Gitleaks could not complete the scan (exit code $scan_status). No conclusion about secrets was reached; repair the Gitleaks installation and retry."
+    exit 1
+  fi
 else
   echo "gitleaks not installed; install it to scan commits (https://github.com/gitleaks/gitleaks)"; exit 1
 fi

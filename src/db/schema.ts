@@ -7,6 +7,7 @@ import {
   boolean,
   timestamp,
   date,
+  numeric,
   jsonb,
   pgEnum,
   uniqueIndex,
@@ -18,6 +19,7 @@ import { relations } from "drizzle-orm";
 // ---------- Enums ----------
 export const roleEnum = pgEnum("role", [
   "super_admin",
+  "admin",
   "head_academics",
   "teacher",
   "finance",
@@ -113,6 +115,8 @@ export const users = pgTable(
     firstName: text("first_name"),
     lastName: text("last_name"),
     phone: text("phone"),
+    gender: varchar("gender", { length: 16 }),
+    age: integer("age"),
     avatarUrl: text("avatar_url"),
     avatarStorageKey: text("avatar_storage_key"),
     address: text("address"),
@@ -125,6 +129,7 @@ export const users = pgTable(
     studyFormat: varchar("study_format", { length: 32 }),
     studyDurationMonths: integer("study_duration_months"),
     studyMode: varchar("study_mode", { length: 16 }),
+    requestedIntake: varchar("requested_intake", { length: 64 }),
     isInternational: boolean("is_international").default(false).notNull(),
     registrationNumber: varchar("registration_number", { length: 64 }).unique(),
     departmentId: uuid("department_id"),
@@ -258,11 +263,16 @@ export const timetableSessions = pgTable("timetable_sessions", {
   endsAt: timestamp("ends_at").notNull(),
   room: text("room"),
   meetUrl: text("meet_url"),
+  deliveryMode: varchar("delivery_mode", { length: 16 }).default("physical").notNull(),
   recurring: boolean("recurring").default(false).notNull(),
+  publicationStatus: varchar("publication_status", { length: 16 }).default("pending").notNull(),
+  approvedBy: uuid("approved_by").references(() => users.id),
+  approvedAt: timestamp("approved_at"),
   liveStartedAt: timestamp("live_started_at"),
   liveEndedAt: timestamp("live_ended_at"),
   teacherCheckInAt: timestamp("teacher_check_in_at"),
   teacherCheckOutAt: timestamp("teacher_check_out_at"),
+  teacherAttendanceStatus: varchar("teacher_attendance_status", { length: 16 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -291,8 +301,38 @@ export const materials = pgTable("materials", {
   description: text("description"),
   fileUrl: text("file_url"),
   type: varchar("type", { length: 32 }).default("file"),
+  storagePath: text("storage_path"),
+  fileName: text("file_name"),
+  fileSizeBytes: integer("file_size_bytes"),
+  uploadComplete: boolean("upload_complete").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const libraryRequests = pgTable("library_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  materialId: uuid("material_id").notNull().references(() => materials.id, { onDelete: "cascade" }),
+  studentId: uuid("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  requestedAt: timestamp("requested_at").defaultNow().notNull(),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at"),
+  expiresAt: timestamp("expires_at"),
+}, (t) => [index("library_requests_status_idx").on(t.status, t.requestedAt), index("library_requests_student_idx").on(t.studentId, t.materialId)]);
+
+export const classRecordings = pgTable("class_recordings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  classId: uuid("class_id").notNull().references(() => classes.id, { onDelete: "cascade" }),
+  sessionId: uuid("session_id").references(() => timetableSessions.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  description: text("description"),
+  recordingUrl: text("recording_url").notNull(),
+  storagePath: text("storage_path"),
+  fileName: text("file_name"),
+  external: boolean("external").default(false).notNull(),
+  uploadComplete: boolean("upload_complete").default(true).notNull(),
+  addedBy: uuid("added_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [index("class_recordings_class_created_idx").on(t.classId, t.createdAt)]);
 
 export const assignments = pgTable("assignments", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -300,6 +340,11 @@ export const assignments = pgTable("assignments", {
   teacherId: uuid("teacher_id").references(() => users.id),
   title: text("title").notNull(),
   description: text("description"),
+  storagePath: text("storage_path"),
+  fileName: text("file_name"),
+  fileType: varchar("file_type", { length: 128 }),
+  fileSizeBytes: integer("file_size_bytes"),
+  uploadComplete: boolean("upload_complete").default(true).notNull(),
   dueAt: timestamp("due_at"),
   maxScore: integer("max_score").default(100),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -363,6 +408,10 @@ export const results = pgTable(
     examId: uuid("exam_id").references(() => exams.id),
     classId: uuid("class_id").references(() => classes.id),
     score: integer("score"),
+    listening: integer("listening"),
+    speaking: integer("speaking"),
+    writing: integer("writing"),
+    grammar: integer("grammar"),
     grade: varchar("grade", { length: 8 }),
     gpa: text("gpa"),
     comments: text("comments"),
@@ -455,6 +504,21 @@ export const receipts = pgTable(
   (t) => [uniqueIndex("receipt_payment_unique").on(t.paymentId)]
 );
 
+export const outgoingInvoices = pgTable("outgoing_invoices", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  invoiceNumber: varchar("invoice_number", { length: 64 }).notNull().unique(),
+  recipientName: text("recipient_name").notNull(),
+  recipientEmail: varchar("recipient_email", { length: 255 }),
+  recipientPhone: text("recipient_phone"),
+  purpose: text("purpose").notNull(),
+  amount: integer("amount").notNull(),
+  currency: varchar("currency", { length: 8 }).notNull().default("UGX"),
+  paymentReference: text("payment_reference"),
+  paidAt: timestamp("paid_at").notNull(),
+  recordedBy: uuid("recorded_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [index("outgoing_invoices_paid_idx").on(t.paidAt), index("outgoing_invoices_recipient_idx").on(t.recipientName)]);
+
 export const holds = pgTable("holds", {
   id: uuid("id").defaultRandom().primaryKey(),
   studentId: uuid("student_id").references(() => users.id),
@@ -465,6 +529,47 @@ export const holds = pgTable("holds", {
   placedAt: timestamp("placed_at").defaultNow().notNull(),
   liftedAt: timestamp("lifted_at"),
 });
+
+// Cashbook entries are immutable accounting events. Corrections are recorded as
+// reversals so weekly and monthly statements retain an audit trail.
+export const financeCashEntries = pgTable("finance_cash_entries", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  direction: varchar("direction", { length: 12 }).notNull(),
+  entryDate: date("entry_date").notNull(),
+  weekStart: date("week_start").notNull(),
+  amount: integer("amount").notNull(),
+  currency: varchar("currency", { length: 8 }).default("UGX").notNull(),
+  category: varchar("category", { length: 64 }).notNull(),
+  purpose: text("purpose").notNull(),
+  reference: text("reference"),
+  recordedBy: uuid("recorded_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  reversedAt: timestamp("reversed_at"),
+  reversedBy: uuid("reversed_by").references(() => users.id),
+  reversalReason: text("reversal_reason"),
+}, (t) => [
+  index("finance_cash_entries_week_currency_idx").on(t.weekStart, t.currency),
+  index("finance_cash_entries_created_idx").on(t.createdAt),
+]);
+
+// An explicit, audited exception to the normal fee-completion access gate.
+export const studentAccessOverrides = pgTable("student_access_overrides", {
+  studentId: uuid("student_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  grantedBy: uuid("granted_by").notNull().references(() => users.id),
+  grantedAt: timestamp("granted_at").defaultNow().notNull(),
+});
+
+export const feeDelayRequests = pgTable("fee_delay_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  studentId: uuid("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewNote: text("review_note"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [index("fee_delay_requests_student_status_idx").on(t.studentId, t.status), index("fee_delay_requests_status_created_idx").on(t.status, t.createdAt)]);
 
 export const discounts = pgTable("discounts", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -543,6 +648,15 @@ export const cmsPages = pgTable("cms_pages", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+/** Current public image for each CMS-managed image slot; original uploads stay in Storage as versioned assets. */
+export const siteImages = pgTable("site_images", {
+  slot: varchar("slot", { length: 64 }).primaryKey(),
+  storagePath: text("storage_path").notNull(),
+  altText: text("alt_text").notNull(),
+  updatedBy: uuid("updated_by").notNull().references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const newsPosts = pgTable("news_posts", {
   id: uuid("id").defaultRandom().primaryKey(),
   title: text("title").notNull(),
@@ -555,6 +669,20 @@ export const newsPosts = pgTable("news_posts", {
   publishedAt: timestamp("published_at"),
   authorId: uuid("author_id").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const shopProducts = pgTable("shop_products", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  category: varchar("category", { length: 80 }).notNull(),
+  imageUrl: text("image_url").notNull(),
+  price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+  currency: varchar("currency", { length: 3 }).notNull().default("UGX"),
+  published: boolean("published").default(false).notNull(),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const testimonials = pgTable("testimonials", {
@@ -721,6 +849,8 @@ export const discussionRooms = pgTable("discussion_rooms", {
   classId: uuid("class_id").references(() => classes.id),
   departmentId: uuid("department_id").references(() => departments.id),
   ownerId: uuid("owner_id").references(() => users.id),
+  meetUrl: text("meet_url"),
+  startsAt: timestamp("starts_at"),
   status: varchar("status", { length: 16 }).default("open").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -787,7 +917,15 @@ export const certificates = pgTable("certificates", {
   id: uuid("id").defaultRandom().primaryKey(),
   studentId: uuid("student_id").references(() => users.id),
   classId: uuid("class_id").references(() => classes.id),
-  level: varchar("level", { length: 16 }),
+  departmentId: uuid("department_id").references(() => departments.id),
+  departmentName: text("department_name"),
+  level: text("level"),
+  completedLevels: jsonb("completed_levels").$type<{ code: string; name: string; className: string; completedAt: string | null }[]>(),
+  certificateNumber: varchar("certificate_number", { length: 64 }).unique(),
+  feeBalanceAtIssue: integer("fee_balance_at_issue").default(0).notNull(),
+  feeClearedAt: timestamp("fee_cleared_at"),
+  completedAt: timestamp("completed_at"),
+  issuedBy: uuid("issued_by").references(() => users.id),
   issuedAt: timestamp("issued_at").defaultNow().notNull(),
   verifyCode: varchar("verify_code", { length: 64 }).notNull().unique(),
   pdfUrl: text("pdf_url"),
@@ -798,6 +936,23 @@ export const settings = pgTable("settings", {
   value: jsonb("value"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+// Minimal first-party web analytics. Only anonymous events are stored after
+// visitors opt in to analytics cookies; no email, account ID, or raw IP is kept.
+export const analyticsEvents = pgTable("analytics_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  eventType: varchar("event_type", { length: 16 }).notNull(),
+  path: varchar("path", { length: 500 }).notNull(),
+  targetPath: varchar("target_path", { length: 500 }),
+  sessionId: varchar("session_id", { length: 64 }).notNull(),
+  source: varchar("source", { length: 80 }),
+  medium: varchar("medium", { length: 80 }),
+  campaign: varchar("campaign", { length: 120 }),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("analytics_events_occurred_idx").on(t.occurredAt),
+  index("analytics_events_type_path_idx").on(t.eventType, t.path, t.occurredAt),
+]);
 // ---------- Father-DLA assistant ----------
 export const fatherDlaProfiles = pgTable("father_dla_profiles", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),

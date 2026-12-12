@@ -14,49 +14,42 @@ export type ClassOption = {
   id: string;
   name: string;
   departmentId?: string | null;
-};
-
-export type TeacherOption = {
-  id: string;
-  name: string;
+  teacherName?: string | null;
 };
 
 interface AdminSessionCreateProps {
   departments?: DepartmentOption[];
   classes: ClassOption[];
-  teachers?: TeacherOption[];
+  classRequired?: boolean;
   onSuccess?: () => void;
-}
-
-// Function to generate a realistic Google Meet URL (format: meet.google.com/xxx-yyyy-zzz)
-function generateGoogleMeetUrl(): string {
-  const letters = "abcdefghijklmnopqrstuvwxyz";
-  const randomPart = (length: number) =>
-    Array.from({ length }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
-  return `https://meet.google.com/${randomPart(3)}-${randomPart(4)}-${randomPart(3)}`;
 }
 
 export function AdminSessionCreate({
   departments = [],
   classes,
-  teachers = [],
+  classRequired = false,
   onSuccess,
 }: AdminSessionCreateProps) {
   const formId = useId();
   const [selectedDeptId, setSelectedDeptId] = useState<string>("");
   const [title, setTitle] = useState("");
-  const [selectedClassId, setSelectedClassId] = useState("");
-  const [selectedTeacherId, setSelectedTeacherId] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [endsAt, setEndsAt] = useState("");
-  const [room, setRoom] = useState("Google Meet Online Room");
-  const [meetUrl, setMeetUrl] = useState("");
+  const [selectedClassId, setSelectedClassId] = useState(classes.length === 1 ? classes[0].id : "");
+  const [sessionDate, setSessionDate] = useState("");
+  const [sessionStartTime, setSessionStartTime] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState(120);
+  const [deliveryMode, setDeliveryMode] = useState<"online" | "physical">("physical");
+  const [room, setRoom] = useState("");
   const [recurring, setRecurring] = useState(false);
+  const [recurrenceCount, setRecurrenceCount] = useState(8);
+  const [publishToWebsite, setPublishToWebsite] = useState(true);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [calendarUrl, setCalendarUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const endTimeLabel = sessionDate && sessionStartTime
+    ? new Intl.DateTimeFormat("en-UG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Kampala" })
+      .format(new Date(toKampalaDateTime(sessionDate, sessionStartTime, durationMinutes)))
+    : "two hours after the selected start time";
 
   // Filter classes by selected department
   const filteredClasses = selectedDeptId
@@ -69,37 +62,37 @@ export function AdminSessionCreate({
     setSelectedClassId("");
     const dept = departments.find((d) => d.id === deptId);
     if (dept && !title) {
-      setTitle(`${dept.flagEmoji ?? ""} ${dept.name} Live Class`.trim());
+      setTitle(`${dept.flagEmoji ?? ""} ${dept.name} Class`.trim());
     }
   }
 
-  // Quick auto-generator for Google Meet
-  function handleGenerateMeet() {
-    const newMeet = generateGoogleMeetUrl();
-    setMeetUrl(newMeet);
-    if (!room || room === "Room or location (optional)") {
-      setRoom("Google Meet (Live Video)");
-    }
-  }
-
-  // Auto set end time to 1 hour after start time if empty
-  function handleStartsAtChange(val: string) {
-    setStartsAt(val);
-    if (val && !endsAt) {
-      const start = new Date(val);
-      start.setHours(start.getHours() + 1);
-      const isoLocal = new Date(start.getTime() - start.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16);
-      setEndsAt(isoLocal);
-    }
+  function toKampalaDateTime(date: string, time: string, addMinutes = 0) {
+    if (!date || !time) return "";
+    const [hour, minute] = time.split(":").map(Number);
+    const totalMinutes = hour * 60 + minute + addMinutes;
+    const normalizedHour = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+    const normalizedMinute = String(totalMinutes % 60).padStart(2, "0");
+    return new Date(`${date}T${normalizedHour}:${normalizedMinute}:00+03:00`).toISOString();
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setSuccess("");
-    setCalendarUrl("");
+    if (classRequired && !selectedClassId) {
+      setError(classes.length
+        ? "Choose one of your assigned classes before scheduling."
+        : "No class is assigned to your account yet. Ask an administrator to assign your teacher account to a class in Admin → Users.");
+      return;
+    }
+    if (!sessionDate || !sessionStartTime) {
+      setError("Choose a class date, start time, and duration.");
+      return;
+    }
+    if (!classRequired && !window.confirm(publishToWebsite
+      ? "Publish this timetable on the public website and to students enrolled in the selected class? The assigned teacher will see it in their portal."
+      : "Save this timetable hidden from the public website and student portals? You can publish it later.")) return;
+    if (classRequired && !window.confirm("Submit this timetable to the administrator or Head of Academics for approval? Students see it only after approval.")) return;
     setSubmitting(true);
 
     try {
@@ -109,50 +102,34 @@ export function AdminSessionCreate({
         body: JSON.stringify({
           title,
           classId: selectedClassId || undefined,
-          teacherId: selectedTeacherId || undefined,
-          startsAt: startsAt ? new Date(startsAt).toISOString() : "",
-          endsAt: endsAt ? new Date(endsAt).toISOString() : "",
+          departmentId: selectedDeptId || undefined,
+          startsAt: toKampalaDateTime(sessionDate, sessionStartTime),
+          endsAt: toKampalaDateTime(sessionDate, sessionStartTime, durationMinutes),
           room,
-          meetUrl: meetUrl || undefined,
+          deliveryMode,
           recurring,
+          recurrenceCount,
+          publishToWebsite,
         }),
       });
 
       const data = await response.json();
       if (!response.ok) {
-        setError(data.error?.formErrors?.[0] ?? data.error ?? "Could not create the live class session.");
+        setError(data.error?.formErrors?.[0] ?? data.error ?? "Could not save the class timetable.");
         return;
       }
 
-      setSuccess("Live class successfully scheduled with Google Meet!");
+      setSuccess(data.createdCount > 1
+        ? `${data.createdCount} weekly class sessions ${data.publicationStatus === "pending" ? "submitted for approval" : "published"}. ${data.message ?? ""}`
+        : data.message ?? "Class timetable submitted successfully.");
 
-      // Generate Google Calendar Link
-      const calendar = new URL("https://calendar.google.com/calendar/render");
-      calendar.searchParams.set("action", "TEMPLATE");
-      calendar.searchParams.set("text", title);
-      calendar.searchParams.set(
-        "dates",
-        `${new Date(startsAt).toISOString().replaceAll(/[-:]/g, "").replace(/\.\d{3}/, "")}/${new Date(endsAt).toISOString().replaceAll(/[-:]/g, "").replace(/\.\d{3}/, "")}`
-      );
-      calendar.searchParams.set(
-        "details",
-        [
-          `Live Class for Dream Languages Uganda`,
-          meetUrl ? `Join Google Meet: ${meetUrl}` : "",
-          room ? `Location: ${room}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n\n")
-      );
-      calendar.searchParams.set("location", meetUrl || room || "Google Meet");
-      setCalendarUrl(calendar.toString());
 
       // Reset
       setTitle("");
-      setSelectedClassId("");
-      setStartsAt("");
-      setEndsAt("");
-      setMeetUrl("");
+      setSelectedClassId(classRequired && classes.length === 1 ? classes[0].id : "");
+      setSessionDate("");
+      setSessionStartTime("");
+      setDurationMinutes(120);
 
       if (onSuccess) onSuccess();
     } catch {
@@ -190,144 +167,115 @@ export function AdminSessionCreate({
       {/* Class Selector */}
       <div className="grid gap-1.5">
         <label htmlFor={`${formId}-class`} className="text-xs font-semibold opacity-80">
-          Target Class (or Department-wide)
+          Target Class
         </label>
         <select
           id={`${formId}-class`}
           className="glass w-full rounded-xl px-3.5 py-2.5 text-sm bg-[var(--surface)] text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           value={selectedClassId}
           onChange={(e) => setSelectedClassId(e.target.value)}
+          required
+          disabled={classes.length === 0}
         >
-          <option value="">Department-Wide / All Enrolled Students</option>
+          <option value="">
+            {classRequired ? "Choose one of your assigned classes" : selectedDeptId ? "Choose a class in this department" : "Choose a class"}
+          </option>
           {filteredClasses.map((schoolClass) => (
             <option key={schoolClass.id} value={schoolClass.id}>
               {schoolClass.name}
             </option>
           ))}
         </select>
+        <p className="text-xs opacity-60">
+          {classRequired
+            ? classes.length ? "You can schedule sessions only for classes assigned to your account." : "Your account has no assigned class yet. Ask an administrator to assign one in Admin → Users."
+            : "Each timetable belongs to one class and that class’s assigned teacher. Only enrolled students receive it."}
+        </p>
       </div>
 
       {/* Session Title */}
       <div className="md:col-span-2 grid gap-1.5">
         <label htmlFor={`${formId}-title`} className="text-xs font-semibold opacity-80">
-          Live Class Title
+          Class timetable title
         </label>
         <GlassInput
           id={`${formId}-title`}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="e.g. French A1 Beginners Live Speaking Class"
+          placeholder="e.g. English A1 conversation practice"
           required
           maxLength={160}
         />
       </div>
 
-      {/* Assigned Teacher (if list provided) */}
-      {teachers.length > 0 && (
-        <div className="grid gap-1.5">
-          <label htmlFor={`${formId}-teacher`} className="text-xs font-semibold opacity-80">
-            Assigned Teacher / Instructor
-          </label>
-          <select
-            id={`${formId}-teacher`}
-            className="glass w-full rounded-xl px-3.5 py-2.5 text-sm bg-[var(--surface)] text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            value={selectedTeacherId}
-            onChange={(e) => setSelectedTeacherId(e.target.value)}
-          >
-            <option value="">Assign Self / Class Teacher</option>
-            {teachers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      <div className="grid gap-1.5">
+        <span className="text-xs font-semibold opacity-80">Assigned teacher</span>
+        <p className="glass rounded-xl px-3.5 py-2.5 text-sm">{classes.find((item) => item.id === selectedClassId)?.teacherName || "Select a class to show its assigned teacher"}</p>
+      </div>
 
       {/* Room / Location */}
-      <div className={teachers.length > 0 ? "grid gap-1.5" : "md:col-span-2 grid gap-1.5"}>
+      <div className="grid gap-1.5">
         <label htmlFor={`${formId}-room`} className="text-xs font-semibold opacity-80">
-          Room / Platform Tag
+          Classroom or location
         </label>
         <GlassInput
           id={`${formId}-room`}
           value={room}
           onChange={(e) => setRoom(e.target.value)}
-          placeholder="Google Meet Online Room"
-        />
-      </div>
-
-      {/* Start and End Times */}
-      <div className="grid gap-1.5">
-        <label htmlFor={`${formId}-starts`} className="text-xs font-semibold opacity-80">
-          Start Date & Time
-        </label>
-        <GlassInput
-          id={`${formId}-starts`}
-          type="datetime-local"
-          required
-          value={startsAt}
-          onChange={(e) => handleStartsAtChange(e.target.value)}
+          placeholder={deliveryMode === "physical" ? "Room, campus, or classroom" : "Optional online platform details"}
         />
       </div>
 
       <div className="grid gap-1.5">
-        <label htmlFor={`${formId}-ends`} className="text-xs font-semibold opacity-80">
-          End Date & Time
+        <label htmlFor={`${formId}-mode`} className="text-xs font-semibold opacity-80">Class format</label>
+        <select id={`${formId}-mode`} className="glass w-full rounded-xl px-3.5 py-2.5 text-sm" value={deliveryMode} onChange={(event) => setDeliveryMode(event.target.value as "online" | "physical")}>
+          <option value="physical">Physical class</option>
+          <option value="online">Online class</option>
+        </select>
+        <p className="text-xs opacity-65">Google Meet is attached separately after this timetable is scheduled.</p>
+      </div>
+
+      {/* School day and class slot */}
+      <div className="grid gap-1.5">
+        <label htmlFor={`${formId}-date`} className="text-xs font-semibold opacity-80">
+          Class date
         </label>
         <GlassInput
-          id={`${formId}-ends`}
-          type="datetime-local"
+          id={`${formId}-date`}
+          type="date"
           required
-          value={endsAt}
-          onChange={(e) => setEndsAt(e.target.value)}
+          value={sessionDate}
+          onChange={(e) => setSessionDate(e.target.value)}
         />
       </div>
 
-      {/* Google Meet Link with One-Click Generator */}
-      <div className="md:col-span-2 rounded-2xl border border-white/15 bg-white/5 p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-sm">
-              🎥
-            </span>
-            <div>
-              <h4 className="text-sm font-semibold text-white">Google Meet Connection</h4>
-              <p className="text-xs opacity-70">
-                Generate an official Google Meet room or enter your existing meeting URL
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleGenerateMeet}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow hover:opacity-90 transition-opacity"
-          >
-            <span>⚡</span>
-            <span>Generate Google Meet Link</span>
-          </button>
-        </div>
-
+      <div className="grid gap-1.5">
+        <label htmlFor={`${formId}-duration`} className="text-xs font-semibold opacity-80">Class duration</label>
+        <select id={`${formId}-duration`} className="glass w-full rounded-xl px-3.5 py-2.5 text-sm" value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))}>
+          {[60, 90, 120, 150, 180, 240].map((value) => <option key={value} value={value}>{value / 60} {value === 60 ? "hour" : "hours"}</option>)}
+        </select>
+      </div>
+      <div className="grid gap-1.5">
+        <label htmlFor={`${formId}-slot`} className="text-xs font-semibold opacity-80">
+          Select a class start time
+        </label>
         <GlassInput
-          type="url"
-          value={meetUrl}
-          onChange={(e) => setMeetUrl(e.target.value)}
-          placeholder="https://meet.google.com/xxx-yyyy-zzz"
+          id={`${formId}-slot`}
+          type="time"
+          min="08:00"
+          max="19:30"
+          step={900}
           required
+          value={sessionStartTime}
+          onChange={(e) => setSessionStartTime(e.target.value)}
         />
-
-        <div className="flex flex-wrap items-center justify-between text-xs opacity-75">
-          <span>Format: https://meet.google.com/[code]</span>
-          <a
-            href="https://meet.google.com/new"
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-indigo-400 underline hover:text-indigo-300"
-          >
-            Open meet.google.com/new in new window ↗
-          </a>
-        </div>
+        <p className="text-xs opacity-65">Choose any start from 8:00 a.m. to 7:30 p.m. in 15-minute steps. It ends at {endTimeLabel}. Times are East Africa Time; classes must finish by 8:00 p.m.</p>
       </div>
+
+      {!classRequired && <label className="md:col-span-2 flex items-center gap-3 rounded-xl border border-white/15 p-3 text-sm font-semibold">
+        <input type="checkbox" checked={publishToWebsite} onChange={(event) => setPublishToWebsite(event.target.checked)} />
+        Publish this timetable on the public website and to students enrolled in its class
+      </label>}
 
       {/* Recurring Checkbox */}
       <div className="md:col-span-2 flex items-center gap-2 text-sm">
@@ -339,18 +287,34 @@ export function AdminSessionCreate({
           className="h-4 w-4 rounded border-white/20 bg-transparent text-indigo-600 focus:ring-indigo-500"
         />
         <label htmlFor={`${formId}-recurring`} className="cursor-pointer">
-          Recurring weekly live session
+          Repeat this session every week
         </label>
       </div>
+      {recurring && (
+        <div className="md:col-span-2 grid max-w-xs gap-1.5">
+          <label htmlFor={`${formId}-recurrence-count`} className="text-xs font-semibold opacity-80">
+            Number of weekly sessions (2 to 52)
+          </label>
+          <GlassInput
+            id={`${formId}-recurrence-count`}
+            type="number"
+            min={2}
+            max={52}
+            required
+            value={recurrenceCount}
+            onChange={(event) => setRecurrenceCount(Number(event.target.value))}
+          />
+        </div>
+      )}
 
       {/* Submit Buttons */}
       <div className="md:col-span-2 flex flex-wrap items-center gap-3 pt-2">
         <GlassButton
           type="submit"
-          disabled={submitting}
+          disabled={submitting || (classRequired && classes.length === 0)}
           className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-lg hover:shadow-indigo-500/25"
         >
-          {submitting ? "Scheduling Live Class..." : "Schedule Live Class on Google Meet"}
+          {submitting ? "Saving timetable…" : classRequired ? "Submit timetable for approval" : publishToWebsite ? "Publish class timetable" : "Save timetable as hidden"}
         </GlassButton>
       </div>
 
@@ -363,16 +327,6 @@ export function AdminSessionCreate({
       {success && (
         <div className="md:col-span-2 text-sm text-[var(--success)] bg-emerald-500/10 border border-emerald-500/20 p-3 rounded-xl space-y-2" role="status">
           <p className="font-semibold">{success}</p>
-          {calendarUrl && (
-            <a
-              className="inline-flex items-center gap-1.5 font-semibold text-emerald-300 underline hover:text-emerald-200"
-              href={calendarUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              📅 Add this Live Class to Google Calendar ↗
-            </a>
-          )}
         </div>
       )}
     </form>

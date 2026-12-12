@@ -1,9 +1,12 @@
-import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { requireRole } from "@/lib/rbac";
 import { db } from "@/db";
 import { classes, departments, enrolments, timetableSessions } from "@/db/schema";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
+import { formatSchoolDate, formatSchoolTime } from "@/lib/school-time";
+import { StudentFeeAccessNotice } from "@/components/student-fee-access-notice";
+import { getStudentFinanceAccess } from "@/lib/student-finance-access";
 
 const nav = [
   { href: "/student", label: "Dashboard", icon: "🏠" },
@@ -17,18 +20,21 @@ export const dynamic = "force-dynamic";
 
 export default async function StudentTimetablePage() {
   const user = await requireRole(["student"]);
+  const financeAccess = await getStudentFinanceAccess(user.id);
+  if (!financeAccess.canLearn) return <PortalShell title="Student Portal" nav={nav}><StudentFeeAccessNotice hasFeeSchedule={financeAccess.balanceByCurrency.length > 0} balances={financeAccess.balanceByCurrency} /></PortalShell>;
   const activeClasses = await db.select({ id: enrolments.classId }).from(enrolments)
     .where(and(eq(enrolments.studentId, user.id), eq(enrolments.status, "active")));
   const classIds = activeClasses.map((item) => item.id).filter((id): id is string => Boolean(id));
 
   // Fetch class sessions + open department sessions
-  const sessions = await db
+  const sessions = classIds.length ? await db
     .select({
       id: timetableSessions.id,
       title: timetableSessions.title,
       startsAt: timetableSessions.startsAt,
       endsAt: timetableSessions.endsAt,
       room: timetableSessions.room,
+      deliveryMode: timetableSessions.deliveryMode,
       className: classes.name,
       departmentName: departments.name,
       flagEmoji: departments.flagEmoji,
@@ -41,20 +47,19 @@ export default async function StudentTimetablePage() {
     .leftJoin(departments, eq(classes.departmentId, departments.id))
     .where(
       and(
-        classIds.length > 0
-          ? or(inArray(timetableSessions.classId, classIds), isNull(timetableSessions.classId))
-          : isNull(timetableSessions.classId),
-        gt(timetableSessions.endsAt, new Date())
+        inArray(timetableSessions.classId, classIds),
+        gt(timetableSessions.endsAt, new Date()),
+        eq(timetableSessions.publicationStatus, "published")
       )
     )
     .orderBy(asc(timetableSessions.startsAt))
-    .limit(100);
+    .limit(100) : [];
 
   return (
     <PortalShell title="Student Timetable" nav={nav}>
       <h1 className="display-font mb-2 text-3xl font-bold">My Timetable & Live Classes</h1>
       <p className="mb-5 text-sm opacity-70">
-        Your scheduled language classes and live Google Meet sessions. When a class is live, click Join to enter the video call.
+        Your approved classes for assigned language levels, with dates, times, and physical or online format.
       </p>
 
       <div className="grid gap-3">
@@ -84,22 +89,19 @@ export default async function StudentTimetablePage() {
                         LIVE NOW ON GOOGLE MEET
                       </span>
                     )}
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold ${session.deliveryMode === "online" ? "bg-blue-500/15 text-blue-700" : "bg-amber-500/15 text-amber-800"}`}>{session.deliveryMode === "online" ? "Online" : "Physical"}</span>
                   </div>
                   <h2 className="font-semibold text-lg">{session.title}</h2>
                   <p className="text-sm opacity-70">
-                    {session.className ?? "Open Language Session"} ·{" "}
-                    {session.startsAt.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} ·{" "}
-                    {session.startsAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} –{" "}
-                    {session.endsAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  {session.className ?? "Open Language Session"} ·{" "}
+                    {formatSchoolDate(session.startsAt)} · {formatSchoolTime(session.startsAt)} to {formatSchoolTime(session.endsAt)}
                     {session.room ? ` · ${session.room}` : ""}
                   </p>
                 </div>
                 <div>
-                  {session.hasMeeting ? (
+                  {session.deliveryMode === "online" && session.hasMeeting ? (
                     <a
                       href={`/api/portal/sessions/${session.id}/join`}
-                      target="_blank"
-                      rel="noreferrer"
                       className={`rounded-xl px-5 py-2.5 font-bold text-sm shadow flex items-center gap-2 transition-all ${
                         isLive
                           ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-white hover:scale-105"
@@ -109,9 +111,7 @@ export default async function StudentTimetablePage() {
                       <span>🎥</span>
                       <span>{isLive ? "Join Live Class" : "Join Class"}</span>
                     </a>
-                  ) : (
-                    <span className="text-sm opacity-60">Meeting link not yet available</span>
-                  )}
+                  ) : session.deliveryMode === "physical" ? <span className="text-sm opacity-70">Attend in person</span> : <span className="text-sm opacity-60">Online meeting link not yet available</span>}
                 </div>
               </GlassCard>
             );

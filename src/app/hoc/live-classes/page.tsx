@@ -1,10 +1,10 @@
-import { asc, desc, eq, gt, or, isNotNull, and } from "drizzle-orm";
+import { asc, eq, gt, isNotNull, isNull, and } from "drizzle-orm";
 import { requireRole } from "@/lib/rbac";
 import { db } from "@/db";
 import { classes, departments, timetableSessions, users } from "@/db/schema";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
-import { AdminSessionCreate } from "@/components/admin-session-create";
+import Link from "next/link";
 import { LiveClassController, type LiveSessionItem } from "@/components/live-class-controller";
 
 const nav = [
@@ -20,7 +20,7 @@ export default async function HocLiveClassesPage() {
   await requireRole(["head_academics", "super_admin"]);
 
   // Fetch departments, classes, teachers, and sessions
-  const [allDepts, schoolClasses, teachers, rawSessions] = await Promise.all([
+  const [allDepts, schoolClasses, rawSessions] = await Promise.all([
     db
       .select({
         id: departments.id,
@@ -37,17 +37,11 @@ export default async function HocLiveClassesPage() {
         id: classes.id,
         name: classes.name,
         departmentId: classes.departmentId,
+        teacherName: users.displayName,
       })
       .from(classes)
+      .leftJoin(users, eq(classes.teacherId, users.id))
       .orderBy(asc(classes.name)),
-    db
-      .select({
-        id: users.id,
-        name: users.displayName,
-      })
-      .from(users)
-      .where(or(eq(users.role, "teacher"), eq(users.role, "head_academics")))
-      .orderBy(asc(users.displayName)),
     db
       .select({
         id: timetableSessions.id,
@@ -56,6 +50,7 @@ export default async function HocLiveClassesPage() {
         endsAt: timetableSessions.endsAt,
         room: timetableSessions.room,
         meetUrl: timetableSessions.meetUrl,
+        deliveryMode: timetableSessions.deliveryMode,
         liveStartedAt: timetableSessions.liveStartedAt,
         liveEndedAt: timetableSessions.liveEndedAt,
         className: classes.name,
@@ -69,15 +64,11 @@ export default async function HocLiveClassesPage() {
       .leftJoin(departments, eq(classes.departmentId, departments.id))
       .leftJoin(users, eq(timetableSessions.teacherId, users.id))
       // eslint-disable-next-line react-hooks/purity
-      .where(gt(timetableSessions.endsAt, new Date(Date.now() - 24 * 60 * 60 * 1000)))
+      .where(and(gt(timetableSessions.endsAt, new Date(Date.now() - 24 * 60 * 60 * 1000)), eq(timetableSessions.deliveryMode, "online"), isNotNull(timetableSessions.meetUrl)))
       .orderBy(asc(timetableSessions.startsAt))
       .limit(100),
   ]);
 
-  const teacherOptions = teachers.map((t) => ({
-    id: t.id,
-    name: t.name || "Staff Member",
-  }));
 
   const sessionItems: LiveSessionItem[] = rawSessions.map((s) => ({
     id: s.id,
@@ -144,21 +135,10 @@ export default async function HocLiveClassesPage() {
         </GlassCard>
       </div>
 
-      {/* Schedule Form */}
-      <GlassCard className="mb-6 p-6" strong>
-        <div className="flex items-center gap-2.5 mb-2">
-          <span className="text-xl">📅</span>
-          <h2 className="text-lg font-bold text-white">Schedule New Live Class</h2>
-        </div>
-        <p className="mb-5 text-sm opacity-70">
-          Select a language department and class, click <strong>Generate Google Meet Link</strong> to create an instant meeting room, and publish it to the student timetable.
-        </p>
-
-        <AdminSessionCreate
-          departments={allDepts}
-          classes={schoolClasses}
-          teachers={teacherOptions}
-        />
+      <GlassCard className="mb-6 p-5" strong>
+        <h2 className="text-lg font-bold">Plan a timetable first</h2>
+        <p className="mt-1 text-sm opacity-75">Create the weekly schedule in the timetable section. Once an online timetable is approved, its assigned teacher can add a Google Meet link here.</p>
+        <Link href="/hoc/timetable" className="btn-glass mt-3 inline-flex rounded-xl px-4 py-2 font-semibold">Open class timetable</Link>
       </GlassCard>
 
       {/* Live Class Command Center */}
