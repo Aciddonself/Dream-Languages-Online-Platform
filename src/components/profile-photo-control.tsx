@@ -2,9 +2,11 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { prepareProfilePhoto } from "@/lib/prepare-profile-photo";
 
 export function ProfilePhotoControl() {
+  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [photoUrl, setPhotoUrl] = useState("/api/portal/profile-photo");
   const [available, setAvailable] = useState(true);
@@ -28,6 +30,7 @@ export function ProfilePhotoControl() {
       setPhotoUrl(`/api/portal/profile-photo?updated=${Date.now()}`);
       setAvailable(true);
       window.dispatchEvent(new CustomEvent("dla:profile-photo-updated", { detail: { updated: Date.now() } }));
+      router.refresh();
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Unable to upload profile photo. Check your connection.");
     } finally {

@@ -34,8 +34,11 @@ export async function GET(request: Request) {
         .where(and(eq(enrolments.classId, classId), eq(enrolments.studentId, requestedUserId), eq(enrolments.status, "active"))).limit(1);
       if (!enrollment) return NextResponse.json({ error: "Student is not enrolled in this class" }, { status: 403 });
     }
-    const [student] = await db.select().from(users).where(and(eq(users.id, requestedUserId), eq(users.role, "student"))).limit(1);
-    if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
+    const [student] = await db.select().from(users).where(eq(users.id, requestedUserId)).limit(1);
+    const canViewApplicant = user.role === "admin" || user.role === "super_admin";
+    if (!student || (student.role !== "student" && !(canViewApplicant && student.role === "applicant"))) {
+      return NextResponse.json({ error: "Student not found" }, { status: 404 });
+    }
     photoOwner = student;
   }
   if (!photoOwner.avatarStorageKey || !/^[a-f0-9-]{36}\.(jpg|png|webp)$/i.test(photoOwner.avatarStorageKey)) {

@@ -244,7 +244,7 @@ export default async function StudentDashboard() {
             registrationNumber={registrationNumber}
             department={enrollment?.departmentName ?? "Pending placement"}
             level={enrollment?.levelName ?? "Not assigned"}
-            photoUrl={user.avatarUrl ?? undefined}
+            photoUrl={user.avatarUrl ? `${user.avatarUrl}?v=${user.updatedAt.getTime()}` : undefined}
             verificationUrl={`${process.env.NEXT_PUBLIC_APP_URL ?? "https://dreamlanguagesug.online"}/verify/student/${user.id}`}
           />
         </div>

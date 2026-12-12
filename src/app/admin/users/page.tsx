@@ -98,6 +98,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
       requestedIntake: users.requestedIntake,
       isInternational: users.isInternational,
       createdAt: users.createdAt,
+      updatedAt: users.updatedAt,
       avatarStorageKey: users.avatarStorageKey,
       documentStampedAt: users.documentStampedAt,
       documentStamperName: users.documentStamperName,
@@ -184,7 +185,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                     {(["student", "applicant"].includes(u.role)) && (
                       <div className="flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--portal-surface-soft)]">
                         {u.avatarStorageKey
-                          ? <Image src={`/api/portal/profile-photo?userId=${u.id}`} alt={`${u.displayName ?? "Student"} passport photo`} width={64} height={80} unoptimized className="h-full w-full object-contain" />
+                          ? <Image src={`/api/portal/profile-photo?userId=${u.id}&v=${u.updatedAt.getTime()}`} alt={`${u.displayName ?? "Student"} passport photo`} width={64} height={80} unoptimized className="h-full w-full object-contain" />
                           : <span className="px-1 text-center text-[10px] opacity-60">No photo</span>}
                       </div>
                     )}
