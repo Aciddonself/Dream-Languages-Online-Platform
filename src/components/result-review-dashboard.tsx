@@ -9,6 +9,19 @@ import { ResultMarksEntry } from "@/components/result-marks-entry";
 import { FailedPromotionQueue, type FailedPromotion } from "@/components/failed-promotion-queue";
 import Link from "next/link";
 
+function findDatabaseErrorCode(error: unknown): string {
+  const visited = new Set<object>();
+  let current: unknown = error;
+  while (typeof current === "object" && current !== null && !visited.has(current)) {
+    visited.add(current);
+    const candidate = current as { code?: unknown; sqlState?: unknown; sqlstate?: unknown; cause?: unknown; originalError?: unknown };
+    const code = candidate.code ?? candidate.sqlState ?? candidate.sqlstate;
+    if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
+    current = candidate.cause ?? candidate.originalError;
+  }
+  return "";
+}
+
 export async function ResultReviewDashboard({ roles, title }: { roles: string[]; title: string }) {
   await requireRole(roles);
   let dashboardData: Awaited<ReturnType<typeof loadDashboardData>>;
@@ -16,7 +29,7 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
     dashboardData = await loadDashboardData();
   } catch (error) {
     console.error("Could not load academic result review dashboard:", error);
-    const errorCode = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : "";
+    const errorCode = findDatabaseErrorCode(error);
     const databaseDetail = errorCode === "42703" || errorCode === "42P01"
       ? `The database reports a missing column or table (SQLSTATE ${errorCode}).`
       : errorCode ? `Database request failed with SQLSTATE ${errorCode}.` : "";
