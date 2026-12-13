@@ -225,6 +225,13 @@
       "when": 1797151914853,
       "tag": "0031_advanced_language_translation_score",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797151914854,
+      "tag": "0032_repair_language_result_columns",
+      "breakpoints": true
     }
   ]
 }
