@@ -26,6 +26,22 @@ function findDatabaseErrorCode(error: unknown): string {
   return "";
 }
 
+function findMissingDatabaseColumn(error: unknown): string {
+  const visited = new Set<object>();
+  const pending: unknown[] = [error];
+  while (pending.length) {
+    const current = pending.shift();
+    if (typeof current !== "object" || current === null || visited.has(current)) continue;
+    visited.add(current);
+    const candidate = current as { column?: unknown; cause?: unknown; originalError?: unknown; errors?: unknown };
+    if (typeof candidate.column === "string" && candidate.column.trim()) return candidate.column;
+    if (candidate.cause) pending.push(candidate.cause);
+    if (candidate.originalError) pending.push(candidate.originalError);
+    if (Array.isArray(candidate.errors)) pending.push(...candidate.errors);
+  }
+  return "";
+}
+
 export async function ResultReviewDashboard({ roles, title }: { roles: string[]; title: string }) {
   await requireRole(roles);
   const canManuallyPromote = roles.some((role) => ["admin", "super_admin"].includes(role));
@@ -35,8 +51,9 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
   } catch (error) {
     console.error("Could not load academic result review dashboard:", error);
     const errorCode = findDatabaseErrorCode(error);
+    const missingColumn = errorCode === "42703" ? findMissingDatabaseColumn(error) : "";
     const databaseDetail = errorCode === "42703"
-      ? "The database is missing a required result column."
+      ? `The production database is missing the column${missingColumn ? ` \"${missingColumn}\"` : " required by the results dashboard"}.`
       : errorCode === "42P01"
         ? "The database is missing a required table."
         : errorCode === "28P01"
