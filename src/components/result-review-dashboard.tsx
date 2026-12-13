@@ -33,8 +33,12 @@ function findMissingDatabaseColumn(error: unknown): string {
     const current = pending.shift();
     if (typeof current !== "object" || current === null || visited.has(current)) continue;
     visited.add(current);
-    const candidate = current as { column?: unknown; cause?: unknown; originalError?: unknown; errors?: unknown };
+    const candidate = current as { column?: unknown; message?: unknown; cause?: unknown; originalError?: unknown; errors?: unknown };
     if (typeof candidate.column === "string" && candidate.column.trim()) return candidate.column;
+    if (typeof candidate.message === "string") {
+      const match = candidate.message.match(/column [\"']([^\"']+)[\"'] does not exist/i);
+      if (match?.[1]) return match[1];
+    }
     if (candidate.cause) pending.push(candidate.cause);
     if (candidate.originalError) pending.push(candidate.originalError);
     if (Array.isArray(candidate.errors)) pending.push(...candidate.errors);
@@ -198,3 +202,4 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
     </GlassCard>}
   </PortalShell>;
 }
+

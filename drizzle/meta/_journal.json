@@ -239,6 +239,13 @@
       "when": 1797151914855,
       "tag": "0033_repair_all_result_review_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797151914856,
+      "tag": "0034_repair_results_dashboard_dependencies",
+      "breakpoints": true
     }
   ]
 }
