@@ -63,9 +63,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ res
         promotionStatus = "promoted";
         promotionReason = pending.promotionReason ?? "The student was already promoted; republication keeps the current class placement.";
         promotedAt = pending.promotedAt;
-      } else if (Number(pending.score ?? 0) < 65) {
+      } else if (Number(pending.score ?? 0) < 60) {
         promotionStatus = "not_eligible";
-        promotionReason = "Final examination score is below the 65% pass mark.";
+        promotionReason = "Final examination score is below the 60% pass mark.";
       } else if (pending.classId && pending.studentId) {
         const [currentEnrollment] = await tx.select({
           id: enrolments.id,

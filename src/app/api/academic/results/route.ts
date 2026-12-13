@@ -2,28 +2,29 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLogs, enrolments, examAttempts, examQuestions, exams, results, users } from "@/db/schema";
+import { auditLogs, classes, departments, enrolments, examAttempts, examQuestions, exams, results, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { gradeForLanguage } from "@/lib/language-assessments";
 
 const skills = {
   listening: z.number().int().min(0).max(25).optional(),
   speaking: z.number().int().min(0).max(25).optional(),
   writing: z.number().int().min(0).max(25).optional(),
+  reading: z.number().int().min(0).max(25).optional(),
+  translation: z.number().int().min(0).max(25).optional(),
   grammar: z.number().int().min(0).max(25).optional(),
 };
-const hasCompleteSkills = (data: { listening?: number; speaking?: number; writing?: number; grammar?: number }) =>
-  [data.listening, data.speaking, data.writing, data.grammar].filter((value) => value !== undefined).length === 4;
-const skillCount = (data: { listening?: number; speaking?: number; writing?: number; grammar?: number }) =>
-  [data.listening, data.speaking, data.writing, data.grammar].filter((value) => value !== undefined).length;
-const totalFromSkills = (data: { listening?: number; speaking?: number; writing?: number; grammar?: number }) =>
-  (data.listening ?? 0) + (data.speaking ?? 0) + (data.writing ?? 0) + (data.grammar ?? 0);
+type Marks = { listening?: number; speaking?: number; writing?: number; reading?: number; grammar?: number; translation?: number };
+const hasCompleteSkills = (data: Marks) => [data.listening, data.speaking, data.writing, data.reading ?? data.grammar].filter((value) => value !== undefined).length === 4;
+const skillCount = (data: Marks) => [data.listening, data.speaking, data.writing, data.reading ?? data.grammar].filter((value) => value !== undefined).length;
+const totalFromSkills = (data: Marks) => Math.round(((data.listening ?? 0) + (data.speaking ?? 0) + (data.writing ?? 0) + (data.reading ?? data.grammar ?? 0) + (data.translation ?? 0)) / (data.translation === undefined ? 100 : 125) * 100);
 
 const schema = z.object({
   examId: z.string().uuid(),
   studentId: z.string().uuid(),
   score: z.number().int().min(0).max(100).optional(),
   ...skills,
-  grade: z.string().trim().max(8).optional(),
+  grade: z.string().trim().max(32).optional(),
   comments: z.string().trim().max(2000).optional(),
   specialCase: z.boolean().default(false),
   specialCaseReason: z.string().trim().max(1000).optional(),
@@ -34,7 +35,7 @@ const correctionSchema = z.object({
   studentId: z.string().uuid(),
   score: z.number().int().min(0).max(100).optional(),
   ...skills,
-  grade: z.string().trim().max(8).optional(),
+  grade: z.string().trim().max(32).optional(),
   comments: z.string().trim().max(2000).optional(),
   reason: z.string().trim().min(3).max(1000),
 }).refine((data) => skillCount(data) === 0 || hasCompleteSkills(data), { message: "Enter all four skill marks or leave them all empty.", path: ["listening"] })
@@ -55,25 +56,28 @@ export async function PATCH(request: Request) {
   const parsed = correctionSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const { examId, studentId, grade, comments, reason } = parsed.data;
+  const { examId, studentId, comments, reason } = parsed.data;
   const score = hasCompleteSkills(parsed.data) ? totalFromSkills(parsed.data) : parsed.data.score!;
   const outcome = await db.transaction(async (tx: any) => {
     const [existing] = await tx.select().from(results).where(and(eq(results.examId, examId), eq(results.studentId, studentId))).limit(1);
     if (!existing?.published) return { error: "Published result not found" as const, status: 404 as const };
-    const [exam] = await tx.select({ assessmentType: exams.assessmentType }).from(exams).where(eq(exams.id, examId)).limit(1);
+    const [exam] = await tx.select({ assessmentType: exams.assessmentType, departmentCode: departments.code }).from(exams)
+      .leftJoin(classes, eq(exams.classId, classes.id)).leftJoin(departments, eq(classes.departmentId, departments.id))
+      .where(eq(exams.id, examId)).limit(1);
     if (!exam) return { error: "Assessment not found" as const, status: 404 as const };
+    if (parsed.data.translation !== undefined && !["CHI", "MAN"].includes(exam.departmentCode ?? "")) return { error: "Translation marks are only valid for Chinese HSK 7–9 assessments" as const, status: 400 as const };
 
     const alreadyPromoted = existing.promotionStatus === "promoted";
     const promotionStatus = alreadyPromoted
       ? "promoted"
       : exam.assessmentType === "final_exam"
-        ? score < 65 ? "not_eligible" : "pending"
+      ? score < 60 ? "not_eligible" : "pending"
         : existing.promotionStatus;
     const promotionReason = alreadyPromoted
       ? `Marks corrected by ${actor.role}; the student's existing class placement is unchanged pending republication. Correction reason: ${reason}`
       : exam.assessmentType === "final_exam"
-        ? score < 65
-          ? "Corrected final examination score is below the 65% pass mark."
+        ? score < 60
+          ? "Corrected final examination score is below the 60% pass mark."
           : "Mark corrected; review class progression before promotion."
         : existing.promotionReason;
     const [updated] = await tx.update(results).set({
@@ -81,8 +85,9 @@ export async function PATCH(request: Request) {
       listening: hasCompleteSkills(parsed.data) ? parsed.data.listening : existing.listening,
       speaking: hasCompleteSkills(parsed.data) ? parsed.data.speaking : existing.speaking,
       writing: hasCompleteSkills(parsed.data) ? parsed.data.writing : existing.writing,
-      grammar: hasCompleteSkills(parsed.data) ? parsed.data.grammar : existing.grammar,
-      grade: grade || null,
+      reading: hasCompleteSkills(parsed.data) ? (parsed.data.reading ?? parsed.data.grammar) : existing.reading,
+      translation: hasCompleteSkills(parsed.data) ? parsed.data.translation ?? null : existing.translation,
+      grade: gradeForLanguage(exam.departmentCode, score),
       comments: comments || null,
       published: false,
       publishedAt: null,
@@ -95,8 +100,8 @@ export async function PATCH(request: Request) {
       action: "correct_published_result",
       entityType: "result",
       entityId: updated.id,
-      before: { score: existing.score, listening: existing.listening, speaking: existing.speaking, writing: existing.writing, grammar: existing.grammar, grade: existing.grade, comments: existing.comments, published: existing.published, publishedAt: existing.publishedAt, promotionStatus: existing.promotionStatus },
-      after: { score, listening: hasCompleteSkills(parsed.data) ? parsed.data.listening : existing.listening, speaking: hasCompleteSkills(parsed.data) ? parsed.data.speaking : existing.speaking, writing: hasCompleteSkills(parsed.data) ? parsed.data.writing : existing.writing, grammar: hasCompleteSkills(parsed.data) ? parsed.data.grammar : existing.grammar, grade: grade || null, comments: comments || null, published: false, publishedAt: null, promotionStatus, promotionReason, reason },
+      before: { score: existing.score, listening: existing.listening, speaking: existing.speaking, writing: existing.writing, reading: existing.reading, translation: existing.translation, grammar: existing.grammar, grade: existing.grade, comments: existing.comments, published: existing.published, publishedAt: existing.publishedAt, promotionStatus: existing.promotionStatus },
+      after: { score, listening: hasCompleteSkills(parsed.data) ? parsed.data.listening : existing.listening, speaking: hasCompleteSkills(parsed.data) ? parsed.data.speaking : existing.speaking, writing: hasCompleteSkills(parsed.data) ? parsed.data.writing : existing.writing, reading: hasCompleteSkills(parsed.data) ? (parsed.data.reading ?? parsed.data.grammar) : existing.reading, translation: hasCompleteSkills(parsed.data) ? parsed.data.translation ?? null : existing.translation, grade: gradeForLanguage(exam.departmentCode, score), comments: comments || null, published: false, publishedAt: null, promotionStatus, promotionReason, reason },
     });
     return { resultId: updated.id, promotionStatus, promotionReason, needsRepublication: true };
   });
@@ -120,13 +125,16 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const { examId, studentId, grade, comments, specialCase, specialCaseReason } = parsed.data;
+  const { examId, studentId, comments, specialCase, specialCaseReason } = parsed.data;
   if (specialCase || specialCaseReason) {
     return NextResponse.json({ error: "Promotion decisions are recorded by admin or HOD during result review." }, { status: 403 });
   }
 
-  const [exam] = await db.select().from(exams).where(eq(exams.id, examId)).limit(1);
+  const [exam] = await db.select({ id: exams.id, assessmentType: exams.assessmentType, teacherId: exams.teacherId, classId: exams.classId, departmentCode: departments.code })
+    .from(exams).leftJoin(classes, eq(exams.classId, classes.id)).leftJoin(departments, eq(classes.departmentId, departments.id))
+    .where(eq(exams.id, examId)).limit(1);
   if (!exam) return NextResponse.json({ error: "Assessment not found" }, { status: 404 });
+  if (parsed.data.translation !== undefined && !["CHI", "MAN"].includes(exam.departmentCode ?? "")) return NextResponse.json({ error: "Translation marks are only valid for Chinese HSK 7–9 assessments" }, { status: 400 });
   if (actor.role === "teacher" && exam.teacherId !== actor.id) {
     return NextResponse.json({ error: "You can submit marks only for your own assessments" }, { status: 403 });
   }
@@ -153,7 +161,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Online question assessments use the system-calculated score. Skill marks are for manually marked assessments." }, { status: 409 });
   }
   if (!onlineQuestion && !hasCompleteSkills(parsed.data)) {
-    return NextResponse.json({ error: "Enter marks for Listening, Speaking, Writing, and Grammar. Each component is marked out of 25." }, { status: 400 });
+    return NextResponse.json({ error: "Enter all four department skill marks. Each component is marked out of 25." }, { status: 400 });
   }
   const score = onlineQuestion ? parsed.data.score : totalFromSkills(parsed.data);
   if (score === undefined) return NextResponse.json({ error: "Enter all four skill marks to calculate the total." }, { status: 400 });
@@ -177,8 +185,10 @@ export async function POST(request: Request) {
       listening: hasCompleteSkills(parsed.data) ? parsed.data.listening : null,
       speaking: hasCompleteSkills(parsed.data) ? parsed.data.speaking : null,
       writing: hasCompleteSkills(parsed.data) ? parsed.data.writing : null,
-      grammar: hasCompleteSkills(parsed.data) ? parsed.data.grammar : null,
-      grade: grade || null,
+      reading: hasCompleteSkills(parsed.data) ? (parsed.data.reading ?? parsed.data.grammar) : null,
+      translation: hasCompleteSkills(parsed.data) ? parsed.data.translation ?? null : null,
+      grammar: null,
+      grade: gradeForLanguage(exam.departmentCode, score),
       comments: comments || null,
       published: false,
       publishedAt: null,
@@ -195,7 +205,7 @@ export async function POST(request: Request) {
       action: "submit_result_for_review",
       entityType: "result",
       entityId: pendingResult.id,
-      after: { studentId: student.id, examId: exam.id, score, listening: parsed.data.listening ?? null, speaking: parsed.data.speaking ?? null, writing: parsed.data.writing ?? null, grammar: parsed.data.grammar ?? null, assessmentType: exam.assessmentType, enteredByRole: actor.role },
+      after: { studentId: student.id, examId: exam.id, score, listening: parsed.data.listening ?? null, speaking: parsed.data.speaking ?? null, writing: parsed.data.writing ?? null, reading: parsed.data.reading ?? parsed.data.grammar ?? null, translation: parsed.data.translation ?? null, assessmentType: exam.assessmentType, enteredByRole: actor.role },
     });
     return { resultId: pendingResult.id };
   });

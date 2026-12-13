@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { StudentDocumentStampControl } from "@/components/student-document-stamp-control";
+import { getLanguageAssessment } from "@/lib/language-assessments";
 
 export type PendingResult = {
   id: string;
@@ -16,7 +17,10 @@ export type PendingResult = {
   listening: number | null;
   speaking: number | null;
   writing: number | null;
+  reading: number | null;
+  translation: number | null;
   grammar: number | null;
+  departmentCode: string | null;
   grade: string | null;
   comments: string | null;
   createdAt: string;
@@ -57,12 +61,13 @@ export function ResultReviewQueue({ results }: { results: PendingResult[] }) {
   return <div className="space-y-4">
     {results.map((result) => {
       const stamped = Boolean(result.documentStampedAt && result.documentStamperName && result.documentStamperTitle);
+      const rubric = getLanguageAssessment(result.departmentCode);
       return <article key={result.id} className="grid gap-4 rounded-2xl border border-white/15 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,auto)]">
         <div>
           <h2 className="font-semibold">{result.studentName} · {result.examTitle}</h2>
           <p className="text-sm opacity-70">{result.registrationNumber ?? "Registration number pending"} · {result.className} · {result.assessmentType.replaceAll("_", " ")}</p>
-          <p className="mt-2">Skill marks: Listening {result.listening ?? "—"}/25 · Speaking {result.speaking ?? "—"}/25 · Writing {result.writing ?? "—"}/25 · Grammar {result.grammar ?? "—"}/25</p>
-          <p className="mt-1">Total: <strong>{result.score ?? "Not scored"}/100</strong>{result.grade ? ` · Grade ${result.grade}` : ""}</p>
+          <p className="mt-2">{[...rubric.modules, ...(result.translation === null ? [] : rubric.advancedModule ? [rubric.advancedModule] : [])].map((module) => `${module.label} ${result[module.key] ?? (module.key === "reading" ? result.grammar : null) ?? "—"}/25`).join(" · ")}</p>
+          <p className="mt-1">{result.departmentCode === "GER" ? "Summe" : "Total"}: <strong>{result.score ?? "Not scored"}/100</strong>{result.grade ? ` · ${result.departmentCode === "GER" ? "Note" : "Grade"} ${result.grade}` : ""} · {result.departmentCode === "GER" ? "Bestanden ab" : "Pass mark"} {rubric.passMark}%</p>
           {result.comments && <p className="mt-1 text-sm opacity-75">{result.comments}</p>}
           <p className="mt-1 text-xs opacity-60">Submitted {new Date(result.createdAt).toLocaleString()}</p>
           <p className={`mt-2 text-sm font-semibold ${stamped ? "text-emerald-700" : "text-amber-700"}`}>{stamped ? "Student record stamped and ready to publish" : "Stamp the student record before publishing"}</p>

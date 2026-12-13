@@ -142,6 +142,13 @@ export async function GET(
           title: exams.title,
           score: results.score,
           grade: results.grade,
+          listening: results.listening,
+          speaking: results.speaking,
+          writing: results.writing,
+          reading: results.reading,
+          translation: results.translation,
+          grammar: results.grammar,
+          departmentCode: departments.code,
           comments: results.comments,
           assessmentType: exams.assessmentType,
           startsAt: exams.startsAt,
@@ -151,6 +158,8 @@ export async function GET(
         })
         .from(results)
         .innerJoin(exams, eq(results.examId, exams.id))
+        .leftJoin(classes, eq(results.classId, classes.id))
+        .leftJoin(departments, eq(classes.departmentId, departments.id))
         .where(and(...resultFilters)),
       db
         .select({ classId: classes.id, className: classes.name, departmentName: departments.name, levelName: levels.name })
@@ -198,12 +207,13 @@ export async function GET(
       studentName: name.toLocaleLowerCase("en").trim() === "emmanuel denis taban" ? "Emmanuel Denis" : name,
       registrationNumber: reportNumber,
       language: enrollmentRows.map((row) => row.departmentName).filter(Boolean).join(", ") || "Pending placement",
+      departmentCode: publishedResults.find((row) => row.departmentCode)?.departmentCode ?? null,
       level: enrollmentRows.map((row) => row.levelName).filter(Boolean).join(", ") || "Not assigned",
       reportingPeriod,
       date: dateLabel(new Date()),
       assessments: [...publishedResults]
         .sort((a, b) => (b.publishedAt?.getTime() ?? b.startsAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? a.startsAt?.getTime() ?? 0))
-        .map((result) => ({ title: result.title ?? "Assessment", score: result.score, grade: result.grade })),
+        .map((result) => ({ title: result.title ?? "Assessment", score: result.score, grade: result.grade, listening: result.listening, speaking: result.speaking, writing: result.writing, reading: result.reading, translation: result.translation, grammar: result.grammar, departmentCode: result.departmentCode })),
       attendance: attendanceSummary,
       strengths: "See published assessment results",
       areasForImprovement: "Discuss with your teacher",

@@ -211,6 +211,20 @@
       "when": 1797084647117,
       "tag": "0029_completion_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797151791925,
+      "tag": "0030_language_specific_result_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797151914853,
+      "tag": "0031_advanced_language_translation_score",
+      "breakpoints": true
     }
   ]
 }

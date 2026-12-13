@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { GlassButton, GlassInput } from "@/components/ui/glass";
 import { SkillMarksFields } from "@/components/skill-marks-fields";
 
-type Assessment = { id: string; title: string; assessmentType: string; classId: string | null; className: string | null };
+type Assessment = { id: string; title: string; assessmentType: string; classId: string | null; className: string | null; departmentCode?: string | null };
 type Student = { id: string; name: string; registrationNumber: string | null; classId: string; className: string };
 
 export function ResultMarksEntry({ assessments, students }: { assessments: Assessment[]; students: Student[] }) {
@@ -31,8 +31,8 @@ export function ResultMarksEntry({ assessments, students }: { assessments: Asses
         listening: Number(data.get("listening")),
         speaking: Number(data.get("speaking")),
         writing: Number(data.get("writing")),
-        grammar: Number(data.get("grammar")),
-        grade: data.get("grade"),
+        reading: Number(data.get("reading")),
+        translation: data.get("translation") === "" ? undefined : Number(data.get("translation")),
         comments: data.get("comments"),
       }) });
       const result = await response.json();
@@ -57,8 +57,7 @@ export function ResultMarksEntry({ assessments, students }: { assessments: Asses
           <option value="">{assessmentId ? "Select a student" : "Select an assessment first"}</option>{eligibleStudents.map((student) => <option key={student.id} value={student.id}>{student.name} · {student.registrationNumber ?? student.className}</option>)}
         </select>
       </label>
-      <SkillMarksFields key={marksFormVersion} />
-      <GlassInput name="grade" placeholder="Grade (optional)" maxLength={8} />
+      <SkillMarksFields key={`${marksFormVersion}:${assessmentId}`} departmentCode={assessment?.departmentCode ?? "ENG"} />
       <GlassInput name="comments" placeholder="Teacher or reviewer comments (optional)" maxLength={2000} />
       <GlassButton type="submit" disabled={busy || !assessmentId || !studentId}>{busy ? "Saving marks…" : "Save marks for review"}</GlassButton>
     </form>

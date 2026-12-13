@@ -1,11 +1,19 @@
 import sharp from "sharp";
 import { createDlaDigitalStampSvg } from "@/lib/pdf";
 import { DLA_STAMP_FONT } from "@/lib/dla-stamp-font";
+import { getLanguageAssessment } from "@/lib/language-assessments";
 
 export type ReportCardAssessment = {
   title: string;
   score: number | null;
   grade: string | null;
+  listening?: number | null;
+  speaking?: number | null;
+  writing?: number | null;
+  reading?: number | null;
+  translation?: number | null;
+  grammar?: number | null;
+  departmentCode?: string | null;
 };
 
 export type ReportCardStamp = {
@@ -19,6 +27,7 @@ export type ReportCardData = {
   studentName: string;
   registrationNumber: string;
   language: string;
+  departmentCode?: string | null;
   level: string;
   reportingPeriod: string;
   date: string;
@@ -46,6 +55,8 @@ const MUTED = "#526176";
 
 function normalizedText(value: string) {
   return value
+    .replace(/[Ä]/g, "Ae").replace(/[Ö]/g, "Oe").replace(/[Ü]/g, "Ue")
+    .replace(/[ä]/g, "ae").replace(/[ö]/g, "oe").replace(/[ü]/g, "ue").replace(/ß/g, "ss")
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[’‘]/g, "'")
@@ -106,6 +117,11 @@ function text(
   weight = 400,
   anchor: "start" | "middle" | "end" = "start",
 ) {
+  if ([...content].some((char) => (char.codePointAt(0) ?? 0) > 127)) {
+    const escaped = content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const textAnchor = anchor === "middle" ? "middle" : anchor === "end" ? "end" : "start";
+    return `<text x="${x}" y="${y}" text-anchor="${textAnchor}" font-family="sans-serif" font-size="${size}" font-weight="${weight}" fill="${color}">${escaped}</text>`;
+  }
   const normalized = normalizedText(content);
   const chars = [...normalized];
   const scale = size / DLA_STAMP_FONT.capHeight;
@@ -145,42 +161,39 @@ function digitalStampDataUri(data: ReportCardData) {
 function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?: number) {
   const logo = dataUri(data.logoJpeg);
   const watermark = pngDataUri(data.watermarkPng);
-  const skillMatcher: Record<string, RegExp> = {
-    Reading: /\breading\b/i,
-    Writing: /\bwriting\b|\bwritten\b|\bcomposition\b/i,
-    Listening: /\blistening\b|\baudio\b/i,
-    Speaking: /\bspeaking\b|\bspoken\b|\boral\b|\bconversation\b/i,
-  };
-  const skillAssessments = (skill: string) => data.assessments.find((assessment) => skillMatcher[skill].test(assessment.title));
-  const requiredSkills = ["Reading", "Writing", "Listening"];
-  const skillRows = requiredSkills.map((skill) => {
-    const assessment = skillAssessments(skill);
-    return { title: skill, score: assessment?.score ?? null, grade: assessment?.grade ?? null };
+  const departmentCodes = [...new Set(data.assessments.map((assessment) => assessment.departmentCode).filter((code): code is string => Boolean(code)))];
+  if (!departmentCodes.length && data.departmentCode) departmentCodes.push(data.departmentCode);
+  const resultsRows = departmentCodes.flatMap((code) => {
+    const rubric = getLanguageAssessment(code);
+    const departmentAssessments = data.assessments.filter((assessment) => !assessment.departmentCode || assessment.departmentCode === code);
+    const modules = [...rubric.modules, ...(rubric.advancedModule && departmentAssessments.some((assessment) => assessment.translation !== null && assessment.translation !== undefined) ? [rubric.advancedModule] : [])];
+    return modules.map((module) => {
+      const marks = departmentAssessments
+        .map((assessment) => module.key === "reading" ? assessment.reading ?? assessment.grammar : assessment[module.key])
+        .filter((score): score is number => typeof score === "number");
+      const score = marks.length ? Math.round(marks.reduce((sum, mark) => sum + mark, 0) / marks.length) : null;
+      const grade = score === null ? "Pending" : rubric.gradeBands.find((band) => score * 4 >= band.min)?.label ?? "—";
+      return { title: departmentCodes.length > 1 ? `${code} · ${module.label}` : module.label, score, grade };
+    });
   });
-  const speakingAssessment = skillAssessments("Speaking");
-  const otherAssessment = data.assessments.find((assessment) => !Object.values(skillMatcher).some((pattern) => pattern.test(assessment.title)));
-  const fourthRow = speakingAssessment
-    ? { title: "Speaking", score: speakingAssessment.score, grade: speakingAssessment.grade }
-    : otherAssessment
-      ? { ...otherAssessment, title: limit(otherAssessment.title, 43) }
-      : { title: "Speaking", score: null, grade: null };
-  const resultsRows = [...skillRows, fourthRow];
+  const skillRowHeight = Math.max(10, Math.min(25, 100 / Math.max(resultsRows.length, 1)));
+  const skillFontSize = Math.max(6.5, Math.min(9.2, skillRowHeight * 0.36));
   const assessmentsSvg = resultsRows.map((result, index) => {
-    const rowY = 326 + index * 25;
+    const rowY = 326 + index * skillRowHeight;
     const fill = index % 2 ? "#f4f7fc" : "#ffffff";
     return [
-      `<rect x="51" y="${rowY}" width="493" height="25" fill="${fill}" fill-opacity="0.84"/>`,
-      `<line x1="51" y1="${rowY + 25}" x2="544" y2="${rowY + 25}" stroke="${NAVY}" stroke-width="0.7"/>`,
-      text(limit(result.title, 43), 65, rowY + 16, 9.2),
-      text(result.score === null ? "—" : `${result.score}%`, 423, rowY + 16, 9.2, BODY, 400, "middle"),
-      text(tidy(result.grade, result.score === null ? "Pending" : "—"), 485, rowY + 16, 8.8, BODY, 400, "middle"),
+      `<rect x="51" y="${rowY}" width="493" height="${skillRowHeight}" fill="${fill}" fill-opacity="0.84"/>`,
+      `<line x1="51" y1="${rowY + skillRowHeight}" x2="544" y2="${rowY + skillRowHeight}" stroke="${NAVY}" stroke-width="0.7"/>`,
+      text(limit(result.title, 43), 65, rowY + skillRowHeight * 0.72, skillFontSize),
+      text(result.score === null ? "—" : `${result.score}/25`, 423, rowY + skillRowHeight * 0.72, skillFontSize, BODY, 400, "middle"),
+      text(tidy(result.grade, result.score === null ? "Pending" : "—"), 485, rowY + skillRowHeight * 0.72, skillFontSize, BODY, 400, "middle"),
     ].join("");
   }).join("");
-  const overallY = 326 + resultsRows.length * 25;
+  const overallY = 326 + resultsRows.length * skillRowHeight;
   const overallRow = [
     `<rect x="51" y="${overallY}" width="493" height="25" fill="${PALE_BLUE}" fill-opacity="0.9"/>`,
     `<line x1="51" y1="${overallY + 25}" x2="544" y2="${overallY + 25}" stroke="${NAVY}" stroke-width="0.7"/>`,
-    text("Overall Result", 65, overallY + 16, 9.5, NAVY, 700),
+    text(data.departmentCode === "GER" ? "Summe" : "Overall Result", 65, overallY + 16, 9.5, NAVY, 700),
     text(average === null ? "Pending" : `${average}%`, 423, overallY + 16, 9.2, NAVY, 700, "middle"),
     text(tidy(data.finalGrade, "Pending"), 485, overallY + 16, 8.8, NAVY, 700, "middle"),
   ].join("");
@@ -205,14 +218,16 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     text("Recommendation", 284, sectionsY + 125, 8.2, NAVY, 700),
     textLines(commentRecommendation, 284, sectionsY + 138, commentSize, 8.5, BODY),
   ].join("");
-  const gradingHeaders = ["90-100", "80-89", "70-79", "60-69", "0-59"];
-  const gradingLabels = ["Very Good", "Good", "Satisfactory", "Pass", "Fail"];
+  const germanGrades = data.departmentCode === "GER";
+  const gradingHeaders = germanGrades ? ["90-100", "80-89", "70-79", "60-69", "50-59", "0-49"] : ["80-100", "70-79", "60-69", "50-59", "0-49"];
+  const gradingLabels = germanGrades ? ["Sehr gut", "Gut", "Befriedigend", "Ausreichend", "Mangelhaft", "Ungenügend"] : ["Very Good", "Good", "Satisfactory", "Pass", "Fail"];
   const gradingCells = gradingHeaders.map((value, index) => {
-    const x = 51 + index * (493 / 5);
+    const cellWidth = 493 / gradingHeaders.length;
+    const x = 51 + index * cellWidth;
     return [
-      `<rect x="${x}" y="${gradingY + 37}" width="${493 / 5}" height="19" fill="${index % 2 ? "#f2f6fb" : "#ffffff"}"/>`,
-      text(value, x + 493 / 10, gradingY + 32, 8, "#ffffff", 700, "middle"),
-      text(gradingLabels[index], x + 493 / 10, gradingY + 51, 7.1, BODY, 400, "middle"),
+      `<rect x="${x}" y="${gradingY + 37}" width="${cellWidth}" height="19" fill="${index % 2 ? "#f2f6fb" : "#ffffff"}"/>`,
+      text(value, x + cellWidth / 2, gradingY + 32, 8, "#ffffff", 700, "middle"),
+      text(gradingLabels[index], x + cellWidth / 2, gradingY + 51, 7.1, BODY, 400, "middle"),
       `<line x1="${x}" y1="${gradingY + 18}" x2="${x}" y2="${gradingY + 56}" stroke="${NAVY}" stroke-width="0.55"/>`,
     ].join("");
   }).join("");
@@ -256,9 +271,9 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     ${text("ACADEMIC RESULTS", 51, 298, 11.2, NAVY, 700)}
     <rect x="51" y="304" width="493" height="22" rx="6" fill="${NAVY}"/>
     <path d="M51 319v7h493v-7" fill="${NAVY}"/>
-    ${text("Module", 173, 319, 9, "#ffffff", 700, "middle")}
-    ${text("Score (%)", 423, 319, 9, "#ffffff", 700, "middle")}
-    ${text("Grade", 485, 319, 9, "#ffffff", 700, "middle")}
+    ${text(data.departmentCode === "GER" ? "Modul" : "Module", 173, 319, 9, "#ffffff", 700, "middle")}
+    ${text(data.departmentCode === "GER" ? "Punkte (/25)" : "Score (/25)", 423, 319, 9, "#ffffff", 700, "middle")}
+    ${text(data.departmentCode === "GER" ? "Note" : "Grade", 485, 319, 9, "#ffffff", 700, "middle")}
     ${assessmentsSvg}
     ${overallRow}
     <rect x="51" y="326" width="493" height="${academicBottom - 326}" rx="5" fill="none" stroke="${NAVY}" stroke-width="0.9"/>

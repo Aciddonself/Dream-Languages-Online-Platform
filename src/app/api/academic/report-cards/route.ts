@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { attendance, classes, departments, enrolments, exams, gradeScales, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { calculateAttendanceSummary } from "@/lib/attendance";
+import { gradeForLanguage } from "@/lib/language-assessments";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
       id: classes.id,
       name: classes.name,
       departmentName: departments.name,
+      departmentCode: departments.code,
       levelName: levels.name,
     }).from(classes)
       .leftJoin(departments, eq(classes.departmentId, departments.id))
@@ -61,6 +63,8 @@ export async function GET(request: Request) {
         listening: results.listening,
         speaking: results.speaking,
         writing: results.writing,
+        reading: results.reading,
+        translation: results.translation,
         grammar: results.grammar,
         grade: results.grade,
         comments: results.comments,
@@ -100,6 +104,7 @@ export async function GET(request: Request) {
       : null;
     const averageGrade = average === null
       ? null
+      : schoolClass.departmentCode ? gradeForLanguage(schoolClass.departmentCode, average)
       : scales.find((scale) => average >= scale.minScore && average <= scale.maxScore)?.grade
         ?? (average >= 90 ? "A" : average >= 80 ? "B" : average >= 70 ? "C" : average >= 60 ? "D" : "F");
     const finalAssessment = [...assessmentRows].reverse().find((row) => row.assessmentType === "final_exam");
@@ -129,6 +134,8 @@ export async function GET(request: Request) {
         listening: row.listening,
         speaking: row.speaking,
         writing: row.writing,
+        reading: row.reading,
+        translation: row.translation,
         grammar: row.grammar,
         grade: row.grade,
         comments: row.comments,

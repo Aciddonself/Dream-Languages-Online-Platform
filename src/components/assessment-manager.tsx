@@ -6,8 +6,8 @@ import { GlassButton, GlassInput } from "@/components/ui/glass";
 import { ExamQuestionEditor } from "@/components/exam-question-editor";
 import { SkillMarksFields } from "@/components/skill-marks-fields";
 
-type ClassOption = { id: string; name: string };
-type ExamOption = { id: string; title: string; assessmentType: string; classId: string | null };
+type ClassOption = { id: string; name: string; departmentCode?: string | null };
+type ExamOption = { id: string; title: string; assessmentType: string; classId: string | null; departmentCode?: string | null };
 type StudentOption = { id: string; name: string; classId: string; className: string };
 
 async function readApiResponse(response: Response): Promise<{ error?: unknown; [key: string]: unknown }> {
@@ -41,6 +41,10 @@ export function AssessmentManager({
   const [busy, setBusy] = useState(false);
   const [submissionMarksVersion, setSubmissionMarksVersion] = useState(0);
   const [correctionMarksVersion, setCorrectionMarksVersion] = useState(0);
+  const [submissionExamId, setSubmissionExamId] = useState("");
+  const [correctionExamId, setCorrectionExamId] = useState("");
+  const submissionExam = exams.find((exam) => exam.id === submissionExamId);
+  const correctionExam = exams.find((exam) => exam.id === correctionExamId);
 
   async function createAssessment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,8 +99,8 @@ export function AssessmentManager({
           listening: Number(data.get("listening")),
           speaking: Number(data.get("speaking")),
           writing: Number(data.get("writing")),
-          grammar: Number(data.get("grammar")),
-          grade: data.get("grade"),
+          reading: Number(data.get("reading")),
+          translation: data.get("translation") === "" ? undefined : Number(data.get("translation")),
           comments: data.get("comments"),
         }),
       });
@@ -133,8 +137,8 @@ export function AssessmentManager({
           listening: Number(data.get("correctionListening")),
           speaking: Number(data.get("correctionSpeaking")),
           writing: Number(data.get("correctionWriting")),
-          grammar: Number(data.get("correctionGrammar")),
-          grade: data.get("correctionGrade"),
+          reading: Number(data.get("correctionReading")),
+          translation: data.get("correctionTranslation") === "" ? undefined : Number(data.get("correctionTranslation")),
           comments: data.get("correctionComments"),
           reason: data.get("correctionReason"),
         }),
@@ -178,7 +182,7 @@ export function AssessmentManager({
       <div className="border-t border-white/10 pt-5">
         <h3 className="font-semibold mb-3">Submit assessment result for review</h3>
         <form className="grid gap-3 md:grid-cols-2" onSubmit={submitResult}>
-          <select className="glass w-full px-4 py-2.5" name="examId" defaultValue="" required>
+          <select className="glass w-full px-4 py-2.5" name="examId" value={submissionExamId} onChange={(event) => setSubmissionExamId(event.target.value)} required>
             <option value="">Select assessment</option>
             {exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.title} ({exam.assessmentType.replaceAll("_", " ")})</option>)}
           </select>
@@ -186,8 +190,7 @@ export function AssessmentManager({
             <option value="">Select enrolled student</option>
             {students.map((student) => <option key={`${student.classId}:${student.id}`} value={student.id}>{student.className} · {student.name}</option>)}
           </select>
-          <SkillMarksFields key={submissionMarksVersion} />
-          <GlassInput name="grade" placeholder="Grade (optional)" maxLength={8} />
+          <SkillMarksFields key={`${submissionMarksVersion}:${submissionExamId}`} departmentCode={submissionExam?.departmentCode ?? "ENG"} />
           <GlassInput name="comments" placeholder="Teacher comments (optional)" maxLength={2000} />
           <GlassButton type="submit" disabled={busy || !exams.length || !students.length}>{busy ? "Submitting..." : "Submit for admin/HOD review"}</GlassButton>
         </form>
@@ -198,7 +201,7 @@ export function AssessmentManager({
           <h3 className="font-semibold mb-3">Correct a published mark</h3>
           <p className="mb-3 text-sm opacity-70">Admin and HOD corrections are recorded in the audit log. Saving a correction temporarily removes the old result from the student portal and returns it to the review queue. Stamp and publish it again to release the corrected report card. Existing class promotions are not automatically repeated.</p>
           <form className="grid gap-3 md:grid-cols-2" onSubmit={correctResult}>
-            <select className="glass w-full px-4 py-2.5" name="correctionExamId" defaultValue="" required>
+            <select className="glass w-full px-4 py-2.5" name="correctionExamId" value={correctionExamId} onChange={(event) => setCorrectionExamId(event.target.value)} required>
               <option value="">Select assessment</option>
               {exams.map((exam) => <option key={`correction-${exam.id}`} value={exam.id}>{exam.title} ({exam.assessmentType.replaceAll("_", " ")})</option>)}
             </select>
@@ -206,8 +209,7 @@ export function AssessmentManager({
               <option value="">Select student</option>
               {students.map((student) => <option key={`correction-${student.classId}:${student.id}`} value={student.id}>{student.className} · {student.name}</option>)}
             </select>
-            <SkillMarksFields key={correctionMarksVersion} namePrefix="correction" />
-            <GlassInput name="correctionGrade" placeholder="Correct grade (optional)" maxLength={8} />
+            <SkillMarksFields key={`${correctionMarksVersion}:${correctionExamId}`} namePrefix="correction" departmentCode={correctionExam?.departmentCode ?? "ENG"} />
             <GlassInput name="correctionComments" placeholder="Corrected comments (optional)" maxLength={2000} />
             <GlassInput name="correctionReason" placeholder="Reason for correction (required)" minLength={3} maxLength={1000} required />
             <GlassButton type="submit" disabled={busy || !exams.length || !students.length}>{busy ? "Saving..." : "Save mark correction"}</GlassButton>

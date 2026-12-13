@@ -4,7 +4,7 @@ import { AssessmentManager } from "@/components/assessment-manager";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
 import { db } from "@/db";
-import { classes, enrolments, examAttempts, exams, results, users } from "@/db/schema";
+import { classes, departments, enrolments, examAttempts, exams, results, users } from "@/db/schema";
 import { requireRole } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
@@ -23,13 +23,15 @@ const nav = [
 export default async function TeacherExamsPage() {
   const actor = await requireRole(["teacher", "head_academics", "admin", "super_admin"]);
   const teacherOnly = actor.role === "teacher";
-  const schoolClasses = await db.select({ id: classes.id, name: classes.name }).from(classes)
+  const schoolClasses = await db.select({ id: classes.id, name: classes.name, departmentCode: departments.code }).from(classes)
+    .leftJoin(departments, eq(classes.departmentId, departments.id))
     .where(teacherOnly ? and(eq(classes.teacherId, actor.id), isNull(classes.deletedAt)) : isNull(classes.deletedAt))
     .orderBy(classes.name);
   const classIds = schoolClasses.map((item) => item.id);
   const [assessmentList, roster, attempts] = await Promise.all([
-    db.select({ id: exams.id, title: exams.title, assessmentType: exams.assessmentType, classId: exams.classId })
-      .from(exams).where(teacherOnly ? eq(exams.teacherId, actor.id) : undefined).orderBy(desc(exams.createdAt)).limit(100),
+    db.select({ id: exams.id, title: exams.title, assessmentType: exams.assessmentType, classId: exams.classId, departmentCode: departments.code })
+      .from(exams).leftJoin(classes, eq(exams.classId, classes.id)).leftJoin(departments, eq(classes.departmentId, departments.id))
+      .where(teacherOnly ? eq(exams.teacherId, actor.id) : undefined).orderBy(desc(exams.createdAt)).limit(100),
     classIds.length
       ? db.select({
           id: users.id,

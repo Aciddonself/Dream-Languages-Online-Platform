@@ -3,7 +3,7 @@ import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
 import { ResultReviewQueue, type PendingResult } from "@/components/result-review-queue";
 import { db } from "@/db";
-import { classes, enrolments, exams, results, users } from "@/db/schema";
+import { classes, departments, enrolments, exams, results, users } from "@/db/schema";
 import { requireRole } from "@/lib/rbac";
 import { ResultMarksEntry } from "@/components/result-marks-entry";
 import { FailedPromotionQueue, type FailedPromotion } from "@/components/failed-promotion-queue";
@@ -80,7 +80,10 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
     listening: results.listening,
     speaking: results.speaking,
     writing: results.writing,
+    reading: results.reading,
+    translation: results.translation,
     grammar: results.grammar,
+    departmentCode: departments.code,
     grade: results.grade,
     comments: results.comments,
     createdAt: results.createdAt,
@@ -91,10 +94,11 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
     .innerJoin(users, eq(results.studentId, users.id))
     .innerJoin(exams, eq(results.examId, exams.id))
     .leftJoin(classes, eq(results.classId, classes.id))
+    .leftJoin(departments, eq(classes.departmentId, departments.id))
     .where(eq(results.published, false))
     .orderBy(asc(results.createdAt)),
-    db.select({ id: exams.id, title: exams.title, assessmentType: exams.assessmentType, classId: exams.classId, className: classes.name })
-      .from(exams).leftJoin(classes, eq(exams.classId, classes.id)).orderBy(asc(exams.title)).limit(500),
+    db.select({ id: exams.id, title: exams.title, assessmentType: exams.assessmentType, classId: exams.classId, className: classes.name, departmentCode: departments.code })
+      .from(exams).leftJoin(classes, eq(exams.classId, classes.id)).leftJoin(departments, eq(classes.departmentId, departments.id)).orderBy(asc(exams.title)).limit(500),
     db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName, displayName: users.displayName, registrationNumber: users.registrationNumber, classId: classes.id, className: classes.name })
       .from(enrolments).innerJoin(users, eq(enrolments.studentId, users.id)).innerJoin(classes, eq(enrolments.classId, classes.id))
       .where(and(eq(enrolments.status, "active"), eq(users.role, "student"), inArray(users.status, ["active", "registered"]))).orderBy(asc(classes.name), asc(users.firstName)).limit(3000),
@@ -129,7 +133,10 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
     listening: row.listening,
     speaking: row.speaking,
     writing: row.writing,
+    reading: row.reading,
+    translation: row.translation,
     grammar: row.grammar,
+    departmentCode: row.departmentCode,
     grade: row.grade,
     comments: row.comments,
     createdAt: row.createdAt.toISOString(),
