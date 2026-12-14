@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
 import { ResultReviewQueue, type PendingResult } from "@/components/result-review-queue";
@@ -85,7 +85,7 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
       </GlassCard>
     </PortalShell>;
   }
-  const [rows, assessmentRows, rosterRows, failedRows] = dashboardData;
+  const [rows, assessmentRows, rosterRows, failedRows, publishedRows] = dashboardData;
 
   async function loadDashboardData() { return Promise.all([db.select({
     id: results.id,
@@ -140,6 +140,21 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
       .leftJoin(classes, eq(results.classId, classes.id))
       .where(and(eq(results.published, true), eq(results.promotionStatus, "not_eligible"), eq(exams.assessmentType, "final_exam")))
       .orderBy(asc(results.publishedAt)).limit(500) : Promise.resolve([]),
+    db.select({
+      studentId: results.studentId,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      displayName: users.displayName,
+      registrationNumber: users.registrationNumber,
+      className: classes.name,
+      departmentName: departments.name,
+      publishedAt: results.publishedAt,
+    }).from(results)
+      .innerJoin(users, eq(results.studentId, users.id))
+      .leftJoin(classes, eq(results.classId, classes.id))
+      .leftJoin(departments, eq(classes.departmentId, departments.id))
+      .where(and(eq(results.published, true), isNull(users.deletedAt)))
+      .orderBy(desc(results.publishedAt)).limit(2000),
   ] as const); }
 
   const pending: PendingResult[] = rows.map((row) => ({
@@ -167,6 +182,23 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
   }));
   const assessments = assessmentRows.map((row) => ({ ...row, classId: row.classId ?? null }));
   const students = rosterRows.map((row) => ({ id: row.id, name: row.displayName ?? ([row.firstName, row.lastName].filter(Boolean).join(" ") || "Student"), registrationNumber: row.registrationNumber, classId: row.classId, className: row.className }));
+  const reportCardsByStudent = new Map<string, { studentId: string; name: string; registrationNumber: string | null; classes: Set<string>; departments: Set<string>; latestPublishedAt: Date | null }>();
+  for (const row of publishedRows) {
+    if (!row.studentId) continue;
+    const report = reportCardsByStudent.get(row.studentId) ?? {
+      studentId: row.studentId,
+      name: row.displayName ?? ([row.firstName, row.lastName].filter(Boolean).join(" ") || "Student"),
+      registrationNumber: row.registrationNumber,
+      classes: new Set<string>(),
+      departments: new Set<string>(),
+      latestPublishedAt: row.publishedAt,
+    };
+    if (row.className) report.classes.add(row.className);
+    if (row.departmentName) report.departments.add(row.departmentName);
+    if (row.publishedAt && (!report.latestPublishedAt || row.publishedAt > report.latestPublishedAt)) report.latestPublishedAt = row.publishedAt;
+    reportCardsByStudent.set(row.studentId, report);
+  }
+  const publishedReportCards = [...reportCardsByStudent.values()].sort((a, b) => a.name.localeCompare(b.name));
   const failedPromotions: FailedPromotion[] = failedRows.map((row) => ({
     id: row.id,
     studentId: row.studentId ?? "",
@@ -189,6 +221,31 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
       </div>
       <ResultMarksEntry assessments={assessments} students={students} />
       <ResultReviewQueue results={pending} />
+    </GlassCard>
+    <GlassCard className="mt-5 p-5" strong>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Published student report cards</h2>
+          <p className="mt-1 text-sm opacity-70">Preview the official DLA report-card PDF or download it as the student sees it in the portal.</p>
+        </div>
+        <span className="rounded-full border border-white/15 px-3 py-1 text-sm">{publishedReportCards.length} students</span>
+      </div>
+      {publishedReportCards.length ? <div className="grid gap-3">
+        {publishedReportCards.map((report) => {
+          const reportUrl = `/api/admin/students/${report.studentId}/report-card`;
+          return <article key={report.studentId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] p-4">
+            <div>
+              <h3 className="font-semibold">{report.name}</h3>
+              <p className="text-sm opacity-70">{report.registrationNumber ?? "Registration number pending"}{report.departments.size ? ` · ${[...report.departments].join(", ")}` : ""}</p>
+              <p className="text-xs opacity-60">{report.classes.size ? [...report.classes].join(", ") : "Class not set"}{report.latestPublishedAt ? ` · Latest published ${new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeZone: "Africa/Kampala" }).format(report.latestPublishedAt)}` : ""}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a className="glass rounded-xl px-4 py-2 font-semibold" href={reportUrl} target="_blank" rel="noreferrer">Preview PDF</a>
+              <a className="glass rounded-xl px-4 py-2 font-semibold" href={`${reportUrl}?download=1`}>Download PDF</a>
+            </div>
+          </article>;
+        })}
+      </div> : <p className="rounded-xl border border-[var(--border)] p-4 text-sm opacity-70">No published report cards are available yet.</p>}
     </GlassCard>
     {canManuallyPromote && <GlassCard className="mt-5 p-5" strong>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
