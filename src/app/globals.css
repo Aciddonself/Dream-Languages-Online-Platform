@@ -1373,6 +1373,16 @@ p, li, td, th, label, summary, blockquote { font-weight: 600; }
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+@media (max-width: 767px) {
+  .portal-shell .portal-sidebar,
+  .dark .portal-shell .portal-sidebar {
+    background: var(--portal-surface) !important;
+    background-image: none !important;
+    opacity: 1;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
 .portal-avatar-photo {
   display: block;
   overflow: hidden;
