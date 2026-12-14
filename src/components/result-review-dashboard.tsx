@@ -8,6 +8,7 @@ import { requireRole } from "@/lib/rbac";
 import { ResultMarksEntry } from "@/components/result-marks-entry";
 import { FailedPromotionQueue, type FailedPromotion } from "@/components/failed-promotion-queue";
 import { PublishedReportCardPreview } from "@/components/published-report-card-preview";
+import { AdminWithdrawReportCard } from "@/components/admin-withdraw-report-card";
 import Link from "next/link";
 
 function findDatabaseErrorCode(error: unknown): string {
@@ -50,6 +51,7 @@ function findMissingDatabaseColumn(error: unknown): string {
 export async function ResultReviewDashboard({ roles, title }: { roles: string[]; title: string }) {
   await requireRole(roles);
   const canManuallyPromote = roles.some((role) => ["admin", "super_admin"].includes(role));
+  const canComputeMarks = roles.some((role) => ["admin", "super_admin"].includes(role));
   let dashboardData: Awaited<ReturnType<typeof loadDashboardData>>;
   try {
     dashboardData = await loadDashboardData();
@@ -220,7 +222,7 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
         <h2 className="font-semibold">Waiting for review</h2>
         <span className="rounded-full border border-white/15 px-3 py-1 text-sm">{pending.length} pending</span>
       </div>
-      <ResultMarksEntry assessments={assessments} students={students} />
+      {canComputeMarks && <ResultMarksEntry assessments={assessments} students={students} />}
       <ResultReviewQueue results={pending} />
     </GlassCard>
     <GlassCard className="mt-5 p-5" strong>
@@ -243,6 +245,7 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
             <div className="flex flex-wrap gap-2">
               <PublishedReportCardPreview studentId={report.studentId} studentName={report.name} />
               <a className="glass rounded-xl px-4 py-2 font-semibold" href={`${reportUrl}?download=1`}>Download PDF</a>
+              {canComputeMarks && <AdminWithdrawReportCard studentId={report.studentId} studentName={report.name} />}
             </div>
           </article>;
         })}

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { attendance, certificates, classes, departments, enrolments, exams, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -155,6 +155,7 @@ export async function GET(
           publishedAt: results.publishedAt,
           promotionStatus: results.promotionStatus,
           promotionReason: results.promotionReason,
+          classId: results.classId,
         })
         .from(results)
         .innerJoin(exams, eq(results.examId, exams.id))
@@ -170,11 +171,14 @@ export async function GET(
         .where(and(eq(enrolments.studentId, user.id), eq(enrolments.status, "active"), isNull(classes.deletedAt))),
     ]);
 
-    const classIds: string[] = Array.from(new Set<string>(enrollmentRows.map((row) => row.classId)));
+    const classIds: string[] = Array.from(new Set<string>([
+      ...enrollmentRows.map((row) => row.classId),
+      ...publishedResults.map((row) => row.classId).filter((id): id is string => Boolean(id)),
+    ]));
     const completedSessions = classIds.length
       ? await db.select({ id: timetableSessions.id, startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt })
           .from(timetableSessions)
-          .where(and(inArray(timetableSessions.classId, classIds), isNotNull(timetableSessions.liveEndedAt)))
+          .where(and(inArray(timetableSessions.classId, classIds), lte(timetableSessions.endsAt, new Date())))
       : [];
     const sessionIds = completedSessions.map((session) => session.id);
     const attendanceRows = sessionIds.length

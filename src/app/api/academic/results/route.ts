@@ -113,7 +113,7 @@ export async function PATCH(request: Request) {
 export async function POST(request: Request) {
   const actor = await getCurrentUser();
   if (!actor) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
-  if (!["teacher", "head_academics", "super_admin", "admin"].includes(actor.role)) {
+  if (!["teacher", "super_admin", "admin"].includes(actor.role)) {
     return NextResponse.json({ error: "Academic staff access required" }, { status: 403 });
   }
   let body: unknown;

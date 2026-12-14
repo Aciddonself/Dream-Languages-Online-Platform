@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { attendance, classes, departments, enrolments, exams, gradeScales, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -80,7 +80,7 @@ export async function GET(request: Request) {
         .orderBy(asc(exams.startsAt), asc(exams.title)),
       db.select({ id: timetableSessions.id, startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt })
         .from(timetableSessions)
-        .where(and(eq(timetableSessions.classId, classId), isNotNull(timetableSessions.liveEndedAt))),
+        .where(and(eq(timetableSessions.classId, classId), lte(timetableSessions.endsAt, new Date()))),
       db.select({ minScore: gradeScales.minScore, maxScore: gradeScales.maxScore, grade: gradeScales.grade })
         .from(gradeScales)
         .orderBy(asc(gradeScales.minScore)),

@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { attendance, classes, departments, enrolments, exams, levels, results, timetableSessions, users } from "@/db/schema";
+import { attendance, auditLogs, classes, departments, enrolments, exams, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { calculateAttendanceSummary } from "@/lib/attendance";
 import { createReportCardPdf } from "@/lib/report-card-pdf";
@@ -9,6 +9,37 @@ import { readDlaLogoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng } f
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+export async function DELETE(request: Request, { params }: { params: Promise<{ studentId: string }> }) {
+  const actor = await getCurrentUser();
+  if (!actor) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  if (!["admin", "super_admin"].includes(actor.role)) return NextResponse.json({ error: "Only an administrator can withdraw a published report card" }, { status: 403 });
+  const { studentId } = await params;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(studentId)) return NextResponse.json({ error: "Invalid student ID" }, { status: 400 });
+  let body: unknown;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Request body must be valid JSON" }, { status: 400 }); }
+  const reason = typeof (body as { reason?: unknown })?.reason === "string" ? (body as { reason: string }).reason.trim() : "";
+  if (reason.length < 5 || reason.length > 1000) return NextResponse.json({ error: "Provide a reason between 5 and 1000 characters" }, { status: 400 });
+
+  const count = await db.transaction(async (tx: any) => {
+    const rows = await tx.select({ id: results.id, score: results.score, grade: results.grade, publishedAt: results.publishedAt })
+      .from(results).where(and(eq(results.studentId, studentId), eq(results.published, true)));
+    if (!rows.length) return 0;
+    await tx.update(results).set({ published: false, publishedAt: null })
+      .where(and(eq(results.studentId, studentId), eq(results.published, true)));
+    for (const row of rows) await tx.insert(auditLogs).values({
+      actorId: actor.id,
+      action: "withdraw_published_report_card",
+      entityType: "result",
+      entityId: row.id,
+      before: { score: row.score, grade: row.grade, published: true, publishedAt: row.publishedAt },
+      after: { published: false, publishedAt: null, reason, withdrawnBy: actor.id },
+    });
+    return rows.length;
+  });
+  if (!count) return NextResponse.json({ error: "No published results were found for this student" }, { status: 404 });
+  return NextResponse.json({ ok: true, withdrawnResults: count, message: "Report card withdrawn. Marks remain saved for admin correction and recomputation." });
+}
 
 export async function GET(request: Request, { params }: { params: Promise<{ studentId: string }> }) {
   const actor = await getCurrentUser();
@@ -55,6 +86,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ stud
         startsAt: exams.startsAt,
         publishedAt: results.publishedAt,
         promotionStatus: results.promotionStatus,
+        classId: results.classId,
       }).from(results)
         .innerJoin(exams, eq(results.examId, exams.id))
         .leftJoin(classes, eq(results.classId, classes.id))
@@ -70,11 +102,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ stud
     ]);
     if (!publishedResults.length) return NextResponse.json({ error: "This student has no published results to include in a report card" }, { status: 404 });
 
-    const classIds: string[] = [...new Set<string>(enrollmentRows.map((row) => String(row.classId)))];
+    const classIds: string[] = [...new Set<string>([
+      ...enrollmentRows.map((row) => String(row.classId)),
+      ...publishedResults.map((row) => row.classId).filter((id): id is string => Boolean(id)),
+    ])];
     const completedSessions = classIds.length
       ? await db.select({ id: timetableSessions.id, startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt })
           .from(timetableSessions)
-          .where(and(inArray(timetableSessions.classId, classIds), isNotNull(timetableSessions.liveEndedAt)))
+          .where(and(inArray(timetableSessions.classId, classIds), lte(timetableSessions.endsAt, new Date())))
       : [];
     const sessionIds = completedSessions.map((session) => session.id);
     const attendanceRows = sessionIds.length
