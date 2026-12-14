@@ -7,6 +7,7 @@ import { classes, departments, enrolments, exams, results, users } from "@/db/sc
 import { requireRole } from "@/lib/rbac";
 import { ResultMarksEntry } from "@/components/result-marks-entry";
 import { FailedPromotionQueue, type FailedPromotion } from "@/components/failed-promotion-queue";
+import { PublishedReportCardPreview } from "@/components/published-report-card-preview";
 import Link from "next/link";
 
 function findDatabaseErrorCode(error: unknown): string {
@@ -240,7 +241,7 @@ export async function ResultReviewDashboard({ roles, title }: { roles: string[];
               <p className="text-xs opacity-60">{report.classes.size ? [...report.classes].join(", ") : "Class not set"}{report.latestPublishedAt ? ` · Latest published ${new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeZone: "Africa/Kampala" }).format(report.latestPublishedAt)}` : ""}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <a className="glass rounded-xl px-4 py-2 font-semibold" href={reportUrl} target="_blank" rel="noreferrer">Preview PDF</a>
+              <PublishedReportCardPreview studentId={report.studentId} studentName={report.name} />
               <a className="glass rounded-xl px-4 py-2 font-semibold" href={`${reportUrl}?download=1`}>Download PDF</a>
             </div>
           </article>;
