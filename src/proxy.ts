@@ -6,7 +6,7 @@ const PROTECTED = ["/admin", "/hoc", "/teacher", "/finance", "/student", "/appli
 const ADMIN_IDLE_MS = 30 * 60 * 1000;
 const isProd = process.env.NODE_ENV === "production";
 
-function buildCsp() {
+function buildCsp(allowAdminReportCardFrame: boolean) {
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const supabaseWs = supabase.replace(/^https:/, "wss:");
   const script = ["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com", "https://www.googletagmanager.com", "https://www.googleadservices.com", "https://www.google.com", ...(isProd ? [] : ["'unsafe-eval'"])];
@@ -23,12 +23,12 @@ function buildCsp() {
     `img-src 'self' data: blob: https://www.dreamlanguagesug.online https://dreamlanguagesug.online https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com https://www.google.com https://stats.g.doubleclick.net ${supabase}`.trim(),
     "font-src 'self' data:",
     `connect-src ${connect.join(" ")}`,
-    "frame-src https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google.com https://td.doubleclick.net",
+    "frame-src 'self' https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google.com https://td.doubleclick.net",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${allowAdminReportCardFrame ? "'self'" : "'none'"}`,
     ...(isProd ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 }
@@ -60,7 +60,8 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  const csp = buildCsp();
+  const allowAdminReportCardFrame = /^\/api\/admin\/students\/[0-9a-f-]+\/report-card$/i.test(pathname);
+  const csp = buildCsp(allowAdminReportCardFrame);
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("Content-Security-Policy", csp);
 

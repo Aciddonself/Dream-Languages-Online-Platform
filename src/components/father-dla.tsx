@@ -106,11 +106,11 @@ export function FatherDla() {
   const providerLabel = agentStatus?.configured === false ? "Not configured" : "AI powered";
 
   return (
-    <div className="fixed bottom-5 right-5 z-[80]">
+    <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] right-3 z-[50] max-w-[calc(100vw-1.5rem)] sm:bottom-5 sm:right-5 sm:z-[80]">
       {open && (
         <section
           aria-label="Father-DLA learning assistant"
-          className="mb-3 flex h-[min(76vh,36rem)] w-[min(94vw,26rem)] flex-col overflow-hidden rounded-3xl border border-white/20 bg-[var(--surface)] shadow-2xl backdrop-blur-2xl"
+          className="mb-3 flex h-[min(calc(100dvh-5.5rem),36rem)] w-[min(calc(100vw-1.5rem),26rem)] flex-col overflow-hidden rounded-3xl border border-white/20 bg-[var(--surface)] shadow-2xl backdrop-blur-2xl sm:h-[min(76vh,36rem)] sm:w-[min(94vw,26rem)]"
         >
           {/* Header */}
           <header className="flex items-center justify-between border-b border-white/15 bg-white/5 px-4 py-3">
@@ -246,7 +246,7 @@ export function FatherDla() {
       {/* Floating Toggle Button */}
       <button
         type="button"
-        className="group relative ml-auto flex items-center gap-2.5 rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-5 py-3 font-semibold text-white shadow-xl hover:shadow-indigo-500/30 transition-all hover:scale-105"
+        className="group relative ml-auto flex max-w-full items-center gap-2 rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-xl transition-all hover:shadow-indigo-500/30 hover:scale-105 sm:gap-2.5 sm:px-5 sm:py-3 sm:text-base"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
