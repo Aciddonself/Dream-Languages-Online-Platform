@@ -70,7 +70,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ stud
     ]);
     if (!publishedResults.length) return NextResponse.json({ error: "This student has no published results to include in a report card" }, { status: 404 });
 
-    const classIds = [...new Set(enrollmentRows.map((row) => row.classId))];
+    const classIds: string[] = [...new Set<string>(enrollmentRows.map((row) => String(row.classId)))];
     const completedSessions = classIds.length
       ? await db.select({ id: timetableSessions.id, startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt })
           .from(timetableSessions)
