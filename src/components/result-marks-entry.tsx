@@ -24,6 +24,7 @@ export function ResultMarksEntry({ assessments, students }: { assessments: Asses
     const form = event.currentTarget;
     setBusy(true); setError(""); setNotice("");
     const data = new FormData(form);
+    const translationValue = data.get("translation");
     try {
       const response = await fetch("/api/academic/results", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         examId: assessmentId,
@@ -32,7 +33,7 @@ export function ResultMarksEntry({ assessments, students }: { assessments: Asses
         speaking: Number(data.get("speaking")),
         writing: Number(data.get("writing")),
         reading: Number(data.get("reading")),
-        translation: data.get("translation") === "" ? undefined : Number(data.get("translation")),
+        translation: typeof translationValue === "string" && translationValue.trim() !== "" ? Number(translationValue) : undefined,
         comments: data.get("comments"),
       }) });
       const result = await response.json();

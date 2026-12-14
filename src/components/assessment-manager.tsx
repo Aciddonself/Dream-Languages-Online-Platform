@@ -89,6 +89,7 @@ export function AssessmentManager({
     setMessage("");
     setBusy(true);
     const data = new FormData(form);
+    const translationValue = data.get("translation");
     try {
       const response = await fetch("/api/academic/results", {
         method: "POST",
@@ -100,7 +101,7 @@ export function AssessmentManager({
           speaking: Number(data.get("speaking")),
           writing: Number(data.get("writing")),
           reading: Number(data.get("reading")),
-          translation: data.get("translation") === "" ? undefined : Number(data.get("translation")),
+          translation: typeof translationValue === "string" && translationValue.trim() !== "" ? Number(translationValue) : undefined,
           comments: data.get("comments"),
         }),
       });
@@ -127,6 +128,7 @@ export function AssessmentManager({
     setMessage("");
     setBusy(true);
     const data = new FormData(form);
+    const translationValue = data.get("correctionTranslation");
     try {
       const response = await fetch("/api/academic/results", {
         method: "PATCH",
@@ -138,7 +140,7 @@ export function AssessmentManager({
           speaking: Number(data.get("correctionSpeaking")),
           writing: Number(data.get("correctionWriting")),
           reading: Number(data.get("correctionReading")),
-          translation: data.get("correctionTranslation") === "" ? undefined : Number(data.get("correctionTranslation")),
+          translation: typeof translationValue === "string" && translationValue.trim() !== "" ? Number(translationValue) : undefined,
           comments: data.get("correctionComments"),
           reason: data.get("correctionReason"),
         }),
