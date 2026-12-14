@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLogs, classes, departments, enrolments, feeSchedules, levels, timetableSessions, users } from "@/db/schema";
+import { auditLogs, classes, departments, enrolments, feeSchedules, levels, terms, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser, syncAuthBan } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { validateNewPassword } from "@/lib/password-policy";
@@ -791,6 +791,9 @@ async function updateUserRequest(req: Request) {
     studyMode: users.studyMode,
     requestedIntake: users.requestedIntake,
     isInternational: users.isInternational,
+    classId: classes.id,
+    className: classes.name,
+    termStartDate: terms.startDate,
     departmentName: departments.name,
     levelName: levels.name,
   }).from(users)
@@ -798,8 +801,25 @@ async function updateUserRequest(req: Request) {
     .leftJoin(enrolments, and(eq(enrolments.studentId, users.id), eq(enrolments.status, "active")))
     .leftJoin(classes, eq(enrolments.classId, classes.id))
     .leftJoin(levels, eq(classes.levelId, levels.id))
+    .leftJoin(terms, eq(classes.termId, terms.id))
     .where(eq(users.id, outcome.student.id)).limit(1);
   const name = admitted.displayName || `${admitted.firstName ?? ""} ${admitted.lastName ?? ""}`.trim();
+  const [firstPublishedLesson] = admitted.classId ? await db.select({ startsAt: timetableSessions.startsAt })
+    .from(timetableSessions)
+    .where(and(
+      eq(timetableSessions.classId, admitted.classId),
+      eq(timetableSessions.publicationStatus, "published"),
+      gt(timetableSessions.startsAt, new Date()),
+    ))
+    .orderBy(asc(timetableSessions.startsAt))
+    .limit(1) : [];
+  const scheduledStart = firstPublishedLesson?.startsAt;
+  const termStart = admitted.termStartDate ? new Date(`${admitted.termStartDate}T12:00:00+03:00`) : null;
+  const courseStartLabel = scheduledStart
+    ? new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Kampala" }).format(scheduledStart)
+    : termStart && !Number.isNaN(termStart.getTime())
+      ? new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Africa/Kampala" }).format(termStart)
+      : "To be confirmed in the approved class timetable";
   const portrait = await readProfilePhotoJpeg(admitted.avatarStorageKey);
   const detailLines = [
     "Dream Languages Uganda",
@@ -814,7 +834,9 @@ async function updateUserRequest(req: Request) {
     `Nationality: ${admitted.nationality ?? "Not provided"}`,
     `Preferred language or programme: ${admitted.departmentName ?? "To be confirmed"}`,
     `Assigned course level: ${admitted.levelName ?? "Placement pending"}`,
-    `Course starting intake: ${admitted.requestedIntake ?? "To be confirmed with the school"}`,
+    `Assigned class: ${admitted.className ?? "To be confirmed"}`,
+    `Course start date: ${courseStartLabel}`,
+    `Requested intake: ${admitted.requestedIntake ?? "To be confirmed with the school"}`,
     `Study format: ${admitted.studyFormat?.replaceAll("_", " ") ?? "To be confirmed"}`,
     `Duration: ${admitted.studyDurationMonths === 0 ? "Full level" : admitted.studyDurationMonths ? `${admitted.studyDurationMonths} month(s)` : "To be confirmed"}`,
     `Study mode: ${admitted.studyMode ?? "To be confirmed"}`,
@@ -833,8 +855,8 @@ async function updateUserRequest(req: Request) {
     ...detailLines,
     `ADMISSION APPROVED: ${new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Africa/Kampala" }).format(new Date())}`,
     "",
-    `You are admitted to Dream Languages Uganda for ${admitted.departmentName ?? "your selected language programme"}.`,
-    `Your course is scheduled to start with the ${admitted.requestedIntake ?? "next confirmed intake"} intake. Check your student timetable for the exact first lesson date.`,
+    `You are admitted to Dream Languages Uganda for ${admitted.departmentName ?? "your selected language programme"}${admitted.levelName ? ` at ${admitted.levelName}` : ""}${admitted.className ? ` in class ${admitted.className}` : ""}.`,
+    `Your course start date is ${courseStartLabel}. The approved timetable in your student portal is the source for lesson times and any later schedule updates.`,
     "Keep this admission letter for your records. Your class timetable and fee schedule are available in the student portal.",
   ], await readDlaLogoJpeg());
   const email = await sendEmail({
