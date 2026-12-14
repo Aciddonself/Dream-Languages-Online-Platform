@@ -174,7 +174,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
       const score = marks.length ? Math.round(marks.reduce((sum, mark) => sum + mark, 0) / marks.length) : null;
       const grade = score === null ? "Pending" : rubric.gradeBands.find((band) => score * 4 >= band.min)?.label ?? "—";
       return { title: departmentCodes.length > 1 ? `${code} · ${module.label}` : module.label, score, grade };
-    });
+    }).filter((result) => result.score !== null);
   });
   const skillRowHeight = Math.max(10, Math.min(25, 100 / Math.max(resultsRows.length, 1)));
   const skillFontSize = Math.max(6.5, Math.min(9.2, skillRowHeight * 0.36));
@@ -185,7 +185,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
       `<rect x="51" y="${rowY}" width="493" height="${skillRowHeight}" fill="${fill}" fill-opacity="0.84"/>`,
       `<line x1="51" y1="${rowY + skillRowHeight}" x2="544" y2="${rowY + skillRowHeight}" stroke="${NAVY}" stroke-width="0.7"/>`,
       text(limit(result.title, 43), 65, rowY + skillRowHeight * 0.72, skillFontSize),
-      text(result.score === null ? "—" : `${result.score}/25`, 423, rowY + skillRowHeight * 0.72, skillFontSize, BODY, 400, "middle"),
+      text(String(result.score), 423, rowY + skillRowHeight * 0.72, skillFontSize, BODY, 400, "middle"),
       text(tidy(result.grade, result.score === null ? "Pending" : "—"), 485, rowY + skillRowHeight * 0.72, skillFontSize, BODY, 400, "middle"),
     ].join("");
   }).join("");
@@ -272,7 +272,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     <rect x="51" y="304" width="493" height="22" rx="6" fill="${NAVY}"/>
     <path d="M51 319v7h493v-7" fill="${NAVY}"/>
     ${text(data.departmentCode === "GER" ? "Modul" : "Module", 173, 319, 9, "#ffffff", 700, "middle")}
-    ${text(data.departmentCode === "GER" ? "Punkte (/25)" : "Score (/25)", 423, 319, 9, "#ffffff", 700, "middle")}
+    ${text(data.departmentCode === "GER" ? "Punkte" : "Score", 423, 319, 9, "#ffffff", 700, "middle")}
     ${text(data.departmentCode === "GER" ? "Note" : "Grade", 485, 319, 9, "#ffffff", 700, "middle")}
     ${assessmentsSvg}
     ${overallRow}
@@ -432,8 +432,12 @@ export async function createReportCardPdf(data: ReportCardData) {
     ? Math.round(numericScores.reduce((sum, score) => sum + score, 0) / numericScores.length)
     : null;
   const pageImages = [await renderSvg(firstPageSvg(data, average))];
-  for (let offset = 4, page = 2; offset < data.assessments.length; offset += 16, page++) {
-    pageImages.push(await renderSvg(continuationSvg(data, data.assessments.slice(offset, offset + 16), page)));
+  const assessmentsWithMarks = data.assessments.filter((assessment) =>
+    [assessment.score, assessment.listening, assessment.speaking, assessment.writing, assessment.reading, assessment.translation, assessment.grammar]
+      .some((score) => typeof score === "number"),
+  );
+  for (let offset = 4, page = 2; offset < assessmentsWithMarks.length; offset += 16, page++) {
+    pageImages.push(await renderSvg(continuationSvg(data, assessmentsWithMarks.slice(offset, offset + 16), page)));
   }
   return createImagePdf(pageImages);
 }
