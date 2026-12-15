@@ -219,9 +219,17 @@ export async function GET(
         .sort((a, b) => (b.publishedAt?.getTime() ?? b.startsAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? a.startsAt?.getTime() ?? 0))
         .map((result) => ({ title: result.title ?? "Assessment", score: result.score, grade: result.grade, listening: result.listening, speaking: result.speaking, writing: result.writing, reading: result.reading, translation: result.translation, grammar: result.grammar, departmentCode: result.departmentCode })),
       attendance: attendanceSummary,
-      strengths: "See published assessment results",
-      areasForImprovement: "Discuss with your teacher",
-      recommendation: latestResult?.comments ?? "Continue attending classes and completing assigned work.",
+      strengths: latestResult?.score !== null && latestResult?.score !== undefined && latestResult.score >= 80
+        ? "Excellent achievement across the published assessments. The student demonstrates strong understanding and consistent effort."
+        : "The student has completed the published assessments and is building a foundation in the course modules.",
+      areasForImprovement: latestResult?.score !== null && latestResult?.score !== undefined && latestResult.score < 60
+        ? "Continue practising the course modules and review areas where marks were lower. Regular guided practice will support progress."
+        : "Continue developing accuracy and confidence through regular practice, reading, listening and speaking activities.",
+      recommendation: latestResult?.comments?.trim() || (latestResult?.score !== null && latestResult?.score !== undefined && latestResult.score >= 80
+        ? "Commendable work. Maintain this excellent progress and continue applying the language skills in practical communication."
+        : latestResult?.score !== null && latestResult?.score !== undefined && latestResult.score >= 60
+          ? "Good progress. Keep practising consistently to strengthen each language skill and build confidence at the next level."
+          : "Keep working steadily through the course modules. Regular practice and support will help improve the next assessment result."),
       finalGrade: latestResult?.grade ?? (markedResults.length ? "See results" : "Pending"),
       status: latestResult?.promotionStatus?.replaceAll("_", " ") ?? "Results published",
       logoJpeg,

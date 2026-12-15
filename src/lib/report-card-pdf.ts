@@ -250,8 +250,8 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
   const finalY = sectionsY + 228;
   const gradingY = finalY + 30;
   const signatureY = gradingY + 43;
-  const commentLayout = fitAllComments(data, 465, 158);
-  let commentY = sectionsY + 56;
+  const commentLayout = fitAllComments(data, 465, 150);
+  let commentY = sectionsY + 65;
   const commentsSvg = commentLayout.sections.map((section) => {
     const parts = [text(section.title, 62, commentY, 6.8, NAVY, 700)];
     commentY += commentLayout.size + 3;
@@ -265,10 +265,12 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
   const gradingCells = gradingHeaders.map((value, index) => {
     const cellWidth = 493 / gradingHeaders.length;
     const x = 51 + index * cellWidth;
+    const gradeLabel = gradingLabels[index];
+    const gradeFontSize = vectorTextWidth(gradeLabel, 5.6) > cellWidth - 8 ? 4.6 : 5.6;
     return [
       `<rect x="${x}" y="${gradingY + 15}" width="${cellWidth}" height="26" fill="${index % 2 ? "#f2f6fb" : "#ffffff"}"/>`,
       text(value, x + cellWidth / 2, gradingY + 26, 6.4, "#ffffff", 700, "middle"),
-      text(gradingLabels[index], x + cellWidth / 2, gradingY + 37, 5.6, BODY, 400, "middle"),
+      text(gradeLabel, x + cellWidth / 2, gradingY + 37, gradeFontSize, BODY, 400, "middle"),
       `<line x1="${x}" y1="${gradingY + 14}" x2="${x}" y2="${gradingY + 41}" stroke="${NAVY}" stroke-width="0.55"/>`,
     ].join("");
   }).join("");
