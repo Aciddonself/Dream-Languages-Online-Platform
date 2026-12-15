@@ -1,7 +1,7 @@
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray } from "drizzle-orm";
 import { requireRole } from "@/lib/rbac";
 import { db } from "@/db";
-import { classes, departments, enrolments, timetableSessions } from "@/db/schema";
+import { classes, departments, enrolments, schoolHolidays, timetableSessions } from "@/db/schema";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
 import { formatSchoolDate, formatSchoolTime } from "@/lib/school-time";
@@ -27,8 +27,7 @@ export default async function StudentTimetablePage() {
   const classIds = activeClasses.map((item) => item.id).filter((id): id is string => Boolean(id));
 
   // Fetch class sessions + open department sessions
-  const sessions = classIds.length ? await db
-    .select({
+  const fields = {
       id: timetableSessions.id,
       title: timetableSessions.title,
       startsAt: timetableSessions.startsAt,
@@ -41,19 +40,24 @@ export default async function StudentTimetablePage() {
       hasMeeting: timetableSessions.meetUrl,
       liveStartedAt: timetableSessions.liveStartedAt,
       liveEndedAt: timetableSessions.liveEndedAt,
-    })
-    .from(timetableSessions)
-    .leftJoin(classes, eq(timetableSessions.classId, classes.id))
-    .leftJoin(departments, eq(classes.departmentId, departments.id))
-    .where(
-      and(
+      scheduleType: timetableSessions.scheduleType,
+      scheduleStartDate: timetableSessions.scheduleStartDate,
+      scheduleEndDate: timetableSessions.scheduleEndDate,
+      repeatDays: timetableSessions.repeatDays,
+    };
+  const baseFilter = classIds.length ? and(
         inArray(timetableSessions.classId, classIds),
         gt(timetableSessions.endsAt, new Date()),
         eq(timetableSessions.publicationStatus, "published")
-      )
-    )
-    .orderBy(asc(timetableSessions.startsAt))
-    .limit(100) : [];
+      ) : undefined;
+  const [classSessions, milestoneSessions] = classIds.length ? await Promise.all([
+    db.select(fields).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id)).leftJoin(departments, eq(classes.departmentId, departments.id)).where(and(baseFilter, eq(timetableSessions.scheduleType, "class"))).orderBy(asc(timetableSessions.startsAt)).limit(300),
+    db.select(fields).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id)).leftJoin(departments, eq(classes.departmentId, departments.id)).where(and(baseFilter, inArray(timetableSessions.scheduleType, ["exam", "report_back"]))).orderBy(asc(timetableSessions.startsAt)).limit(30),
+  ]) : [[], []];
+  const sessions = [...classSessions, ...milestoneSessions].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const holidays = await db.select({ id: schoolHolidays.id, title: schoolHolidays.title, startsOn: schoolHolidays.startsOn, endsOn: schoolHolidays.endsOn, details: schoolHolidays.details }).from(schoolHolidays)
+    .where(and(eq(schoolHolidays.status, "approved"), gte(schoolHolidays.startsOn, today))).orderBy(asc(schoolHolidays.startsOn)).limit(50);
 
   return (
     <PortalShell title="Student Timetable" nav={nav}>
@@ -61,6 +65,8 @@ export default async function StudentTimetablePage() {
       <p className="mb-5 text-sm opacity-70">
         Your approved classes for assigned language levels, with dates, times, and physical or online format.
       </p>
+
+      {holidays.length > 0 && <section className="mb-5"><h2 className="mb-2 text-lg font-semibold">Upcoming school holidays</h2><div className="grid gap-2 sm:grid-cols-2">{holidays.map((holiday) => <article key={holiday.id} className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3"><h3 className="font-semibold">{holiday.title}</h3><p className="text-sm">{holiday.startsOn}{holiday.endsOn && holiday.endsOn !== holiday.startsOn ? ` to ${holiday.endsOn}` : ""}</p>{holiday.details && <p className="mt-1 text-sm opacity-70">{holiday.details}</p>}</article>)}</div></section>}
 
       <div className="grid gap-3">
         {sessions.length ? (
@@ -76,7 +82,8 @@ export default async function StudentTimetablePage() {
                 }`}
               >
                 <div>
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <span className="rounded border border-white/15 px-2 py-0.5 text-xs font-semibold">{session.scheduleType === "exam" ? "Level exam" : session.scheduleType === "report_back" ? "Report back for next level" : "Class"}</span>
                     {session.departmentName && (
                       <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-xs font-semibold text-indigo-300">
                         {session.flagEmoji ? `${session.flagEmoji} ` : ""}
@@ -97,6 +104,7 @@ export default async function StudentTimetablePage() {
                     {formatSchoolDate(session.startsAt)} · {formatSchoolTime(session.startsAt)} to {formatSchoolTime(session.endsAt)}
                     {session.room ? ` · ${session.room}` : ""}
                   </p>
+                  {session.scheduleType === "class" && session.scheduleStartDate && session.scheduleEndDate && <p className="mt-1 text-xs opacity-70">Level period: {session.scheduleStartDate} to {session.scheduleEndDate} · repeats {session.repeatDays.map((day) => ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][day]).join(", ")} · two hours</p>}
                 </div>
                 <div>
                   {session.deliveryMode === "online" && session.hasMeeting ? (

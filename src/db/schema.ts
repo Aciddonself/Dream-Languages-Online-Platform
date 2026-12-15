@@ -257,6 +257,11 @@ export const enrolments = pgTable(
 
 export const timetableSessions = pgTable("timetable_sessions", {
   id: uuid("id").defaultRandom().primaryKey(),
+  scheduleGroupId: uuid("schedule_group_id"),
+  scheduleType: varchar("schedule_type", { length: 20 }).default("class").notNull(),
+  scheduleStartDate: date("schedule_start_date"),
+  scheduleEndDate: date("schedule_end_date"),
+  repeatDays: jsonb("repeat_days").$type<number[]>().default([]).notNull(),
   classId: uuid("class_id").references(() => classes.id),
   teacherId: uuid("teacher_id").references(() => users.id),
   title: text("title").notNull(),

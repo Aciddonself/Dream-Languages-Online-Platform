@@ -152,24 +152,24 @@ export function AttendanceSessionPanel({
         const live = Boolean(current.liveStartedAt && !current.liveEndedAt);
         const attendee = state?.attendance;
         return (
-          <GlassCard key={session.id} className="p-5">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
+          <GlassCard key={session.id} className="min-w-0 overflow-hidden p-4 sm:p-5">
+            <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-start sm:gap-4">
+              <div className="min-w-0">
                 <h2 className="font-semibold text-lg">{session.title}</h2>
-                <p className="text-sm opacity-65">{session.className ?? "Class session"} · {new Date(session.startsAt).toLocaleString()}</p>
+                <p className="break-words text-sm opacity-65">{session.className ?? "Class session"} · {new Date(session.startsAt).toLocaleString()}</p>
                 <p className="mt-2 text-sm font-medium" aria-live="polite">{live ? "Class is live" : current.liveEndedAt ? "Class ended" : "Scheduled"}</p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
                 {audience === "teacher" ? (
                   <>
-                    {!current.liveStartedAt && <GlassButton disabled={busy[session.id]} onClick={() => void act(session.id, "start")}>Start attendance</GlassButton>}
-                    {live && <GlassButton variant="glass" disabled={busy[session.id]} onClick={() => void act(session.id, "end")}>End class</GlassButton>}
+                    {!current.liveStartedAt && <GlassButton className="min-h-11 flex-1 sm:flex-none" disabled={busy[session.id]} onClick={() => void act(session.id, "start")}>Start attendance</GlassButton>}
+                    {live && <GlassButton className="min-h-11 flex-1 sm:flex-none" variant="glass" disabled={busy[session.id]} onClick={() => void act(session.id, "end")}>End class</GlassButton>}
                   </>
                 ) : (
                   <>
-                    {session.meetUrl && live && <a className="btn-glass btn-glass-primary rounded-xl px-4 py-2 font-semibold" href={session.meetUrl}>Join class</a>}
-                    {live && !attendee?.checkInAt && <GlassButton disabled={busy[session.id]} onClick={() => void act(session.id, "check_in")}>Check in</GlassButton>}
-                    {live && attendee?.checkInAt && !attendee.checkOutAt && <GlassButton variant="glass" disabled={busy[session.id]} onClick={() => void act(session.id, "check_out")}>Check out</GlassButton>}
+                    {session.meetUrl && live && <a className="btn-glass btn-glass-primary min-h-11 flex-1 rounded-xl px-4 py-2 text-center font-semibold sm:flex-none" href={session.meetUrl}>Join class</a>}
+                    {live && !attendee?.checkInAt && <GlassButton className="min-h-11 flex-1 sm:flex-none" disabled={busy[session.id]} onClick={() => void act(session.id, "check_in")}>Check in</GlassButton>}
+                    {live && attendee?.checkInAt && !attendee.checkOutAt && <GlassButton className="min-h-11 flex-1 sm:flex-none" variant="glass" disabled={busy[session.id]} onClick={() => void act(session.id, "check_out")}>Check out</GlassButton>}
                   </>
                 )}
               </div>
@@ -179,8 +179,8 @@ export function AttendanceSessionPanel({
               <>
                 <p className="mt-3 text-sm opacity-70">Teacher attendance: {current.teacherAttendanceStatus ?? (current.teacherCheckInAt ? "Present" : "Not recorded")} · check-in {time(current.teacherCheckInAt)} · check-out {time(current.teacherCheckOutAt)}</p>
                 {canManageTeacherAttendance && current.liveEndedAt && <div className="mt-2 flex flex-wrap gap-2"><GlassButton variant="glass" disabled={busy[session.id]} onClick={() => recordTeacherStatus(session.id, "present")}>Record teacher present</GlassButton><GlassButton variant="glass" disabled={busy[session.id]} onClick={() => recordTeacherStatus(session.id, "absent")}>Record teacher absent</GlassButton></div>}
-                {state?.roster?.length ? (
-                  <div className="mt-4 overflow-x-auto">
+                {state?.roster?.length ? <>
+                  <div className="mt-4 hidden overflow-x-auto sm:block">
                     <table className="w-full min-w-[660px] text-sm">
                       <thead><tr className="text-left opacity-65"><th className="py-2">Student</th><th>Study mode</th><th>Attendance</th><th>In</th><th>Out</th><th>Rate</th><th>Review</th></tr></thead>
                       <tbody>
@@ -202,7 +202,14 @@ export function AttendanceSessionPanel({
                       </tbody>
                     </table>
                   </div>
-                ) : <p className="mt-4 text-sm opacity-60">No enrolled students in this class.</p>}
+                  {state.roster?.length ? <ul className="mt-4 grid gap-3 sm:hidden">
+                    {state.roster.map((student) => <li key={`mobile-${student.studentId}`} className="min-w-0 rounded-xl border border-white/10 p-3">
+                      <div className="flex min-w-0 items-center gap-2">{student.avatarUrl && <Image src={student.avatarUrl} alt="" width={32} height={32} unoptimized className="h-8 w-8 shrink-0 rounded-full bg-[var(--surface)] object-contain" />}<p className="min-w-0 break-words font-semibold">{student.name}</p></div>
+                      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"><dt className="opacity-65">Study mode</dt><dd>{student.studyMode === "online" ? "Online" : student.studyMode === "physical" ? "Physical" : "Not specified"}</dd><dt className="opacity-65">Attendance</dt><dd>{student.confirmedAt ? student.status : student.checkInAt ? "Needs confirmation" : student.status ?? "Not checked in"}</dd><dt className="opacity-65">Check in / out</dt><dd>{time(student.checkInAt)} / {time(student.checkOutAt)}</dd><dt className="opacity-65">Rate</dt><dd>{student.attendancePercent}%</dd></dl>
+                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">{student.checkInAt && !student.confirmedAt && <button disabled={busy[session.id]} onClick={() => void act(session.id, "confirm", student.studentId)}>Confirm</button>}{current.liveEndedAt && !student.checkInAt && <button disabled={busy[session.id]} onClick={() => void act(session.id, "mark_absent", student.studentId)}>Mark absent</button>}{current.liveEndedAt && <button onClick={() => setCorrection({ sessionId: session.id, studentId: student.studentId })}>Correct</button>}</div>
+                    </li>)}
+                  </ul> : null}
+                </> : <p className="mt-4 text-sm opacity-60">No enrolled students in this class.</p>}
                 {correction?.sessionId === session.id && (() => {
                   const student = state.roster?.find((item) => item.studentId === correction.studentId);
                   return student ? (

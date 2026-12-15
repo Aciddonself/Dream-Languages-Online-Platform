@@ -34,21 +34,20 @@ export function AdminSessionCreate({
   const [selectedDeptId, setSelectedDeptId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [selectedClassId, setSelectedClassId] = useState(classes.length === 1 ? classes[0].id : "");
-  const [sessionDate, setSessionDate] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [sessionStartTime, setSessionStartTime] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState(120);
+  const [repeatDays, setRepeatDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [examDate, setExamDate] = useState("");
+  const [examTime, setExamTime] = useState("09:00");
+  const [reportBackTime, setReportBackTime] = useState("09:00");
   const [deliveryMode, setDeliveryMode] = useState<"online" | "physical">("physical");
   const [room, setRoom] = useState("");
-  const [recurring, setRecurring] = useState(false);
-  const [recurrenceCount, setRecurrenceCount] = useState(8);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const endTimeLabel = sessionDate && sessionStartTime
-    ? new Intl.DateTimeFormat("en-UG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Kampala" })
-      .format(new Date(toKampalaDateTime(sessionDate, sessionStartTime, durationMinutes)))
-    : "two hours after the selected start time";
+  const reportBackDate = examDate ? new Date(new Date(`${examDate}T00:00:00Z`).getTime() + 7 * 86_400_000).toISOString().slice(0, 10) : "the exam date plus seven days";
 
   // Filter classes by selected department
   const filteredClasses = selectedDeptId
@@ -65,15 +64,6 @@ export function AdminSessionCreate({
     }
   }
 
-  function toKampalaDateTime(date: string, time: string, addMinutes = 0) {
-    if (!date || !time) return "";
-    const [hour, minute] = time.split(":").map(Number);
-    const totalMinutes = hour * 60 + minute + addMinutes;
-    const normalizedHour = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
-    const normalizedMinute = String(totalMinutes % 60).padStart(2, "0");
-    return new Date(`${date}T${normalizedHour}:${normalizedMinute}:00+03:00`).toISOString();
-  }
-
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -84,8 +74,8 @@ export function AdminSessionCreate({
         : "No class is assigned to your account yet. Ask an administrator to assign your teacher account to a class in Admin → Users.");
       return;
     }
-    if (!sessionDate || !sessionStartTime) {
-      setError("Choose a class date, start time, and duration.");
+    if (!startDate || !endDate || !sessionStartTime || !examDate || repeatDays.length === 0) {
+      setError("Choose the level dates, teaching days, class time, and exam date and time.");
       return;
     }
     if (!classRequired && !window.confirm("Publish this timetable only to the selected class and its assigned teacher? It will not appear on the public website.")) return;
@@ -100,12 +90,15 @@ export function AdminSessionCreate({
           title,
           classId: selectedClassId || undefined,
           departmentId: selectedDeptId || undefined,
-          startsAt: toKampalaDateTime(sessionDate, sessionStartTime),
-          endsAt: toKampalaDateTime(sessionDate, sessionStartTime, durationMinutes),
+          startDate,
+          endDate,
+          startTime: sessionStartTime,
+          repeatDays,
+          examDate,
+          examTime,
+          reportBackTime,
           room,
           deliveryMode,
-          recurring,
-          recurrenceCount,
         }),
       });
 
@@ -115,17 +108,16 @@ export function AdminSessionCreate({
         return;
       }
 
-      setSuccess(data.createdCount > 1
-        ? `${data.createdCount} weekly class sessions ${data.publicationStatus === "pending" ? "submitted for approval" : "published"}. ${data.message ?? ""}`
-        : data.message ?? "Class timetable submitted successfully.");
+      setSuccess(`${data.createdCount} timetable entries ${data.publicationStatus === "pending" ? "submitted for approval" : "published"}. ${data.holidayDatesSkipped ? `${data.holidayDatesSkipped} approved holiday date(s) were excluded. ` : ""}${data.message ?? ""}`);
 
 
       // Reset
       setTitle("");
       setSelectedClassId(classRequired && classes.length === 1 ? classes[0].id : "");
-      setSessionDate("");
+      setStartDate("");
+      setEndDate("");
+      setExamDate("");
       setSessionStartTime("");
-      setDurationMinutes(120);
 
       if (onSuccess) onSuccess();
     } catch {
@@ -231,74 +223,49 @@ export function AdminSessionCreate({
         <p className="text-xs opacity-65">Google Meet is attached separately after this timetable is scheduled.</p>
       </div>
 
-      {/* School day and class slot */}
+      {/* Level date range and repeating class slot */}
       <div className="grid gap-1.5">
         <label htmlFor={`${formId}-date`} className="text-xs font-semibold opacity-80">
-          Class date
+          Level starts on
         </label>
         <GlassInput
           id={`${formId}-date`}
           type="date"
           required
-          value={sessionDate}
-          onChange={(e) => setSessionDate(e.target.value)}
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
         />
       </div>
 
       <div className="grid gap-1.5">
-        <label htmlFor={`${formId}-duration`} className="text-xs font-semibold opacity-80">Class duration</label>
-        <select id={`${formId}-duration`} className="glass w-full rounded-xl px-3.5 py-2.5 text-sm" value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))}>
-          {[60, 90, 120, 150, 180, 240].map((value) => <option key={value} value={value}>{value / 60} {value === 60 ? "hour" : "hours"}</option>)}
-        </select>
+        <label htmlFor={`${formId}-end-date`} className="text-xs font-semibold opacity-80">Level ends on</label>
+        <GlassInput id={`${formId}-end-date`} type="date" required min={startDate || undefined} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
       </div>
       <div className="grid gap-1.5">
         <label htmlFor={`${formId}-slot`} className="text-xs font-semibold opacity-80">
-          Select a class start time
+          Daily class start time
         </label>
         <GlassInput
           id={`${formId}-slot`}
           type="time"
           min="08:00"
-          max="19:30"
+          max="18:00"
           step={900}
           required
           value={sessionStartTime}
           onChange={(e) => setSessionStartTime(e.target.value)}
         />
-        <p className="text-xs opacity-65">Choose any start from 8:00 a.m. to 7:30 p.m. in 15-minute steps. It ends at {endTimeLabel}. Times are East Africa Time; classes must finish by 8:00 p.m.</p>
+        <p className="text-xs opacity-65">Every class session lasts exactly two hours. Choose 8:00 a.m. to 6:00 p.m. EAT so class ends by 8:00 p.m.</p>
       </div>
-
-      {!classRequired && <p className="md:col-span-2 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 text-sm">This schedule is for the selected class and its assigned teacher only. Public website timetable entries are managed separately in Website CMS.</p>}
-
-      {/* Recurring Checkbox */}
-      <div className="md:col-span-2 flex items-center gap-2 text-sm">
-        <input
-          id={`${formId}-recurring`}
-          type="checkbox"
-          checked={recurring}
-          onChange={(e) => setRecurring(e.target.checked)}
-          className="h-4 w-4 rounded border-white/20 bg-transparent text-indigo-600 focus:ring-indigo-500"
-        />
-        <label htmlFor={`${formId}-recurring`} className="cursor-pointer">
-          Repeat this session every week
-        </label>
-      </div>
-      {recurring && (
-        <div className="md:col-span-2 grid max-w-xs gap-1.5">
-          <label htmlFor={`${formId}-recurrence-count`} className="text-xs font-semibold opacity-80">
-            Number of weekly sessions (2 to 52)
-          </label>
-          <GlassInput
-            id={`${formId}-recurrence-count`}
-            type="number"
-            min={2}
-            max={52}
-            required
-            value={recurrenceCount}
-            onChange={(event) => setRecurrenceCount(Number(event.target.value))}
-          />
-        </div>
-      )}
+      <fieldset className="grid gap-2 md:col-span-2">
+        <legend className="text-xs font-semibold opacity-80">Teaching days — default is daily, Monday to Friday</legend>
+        <div className="flex flex-wrap gap-2">{[[1, "Monday"], [2, "Tuesday"], [3, "Wednesday"], [4, "Thursday"], [5, "Friday"]].map(([day, label]) => <label key={day} className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-sm"><input type="checkbox" checked={repeatDays.includes(Number(day))} onChange={(event) => setRepeatDays((current) => event.target.checked ? [...current, Number(day)].sort() : current.filter((value) => value !== Number(day)))} />{label}</label>)}</div>
+        <p className="text-xs opacity-65">Select fewer days for a non-daily class. Approved school holidays are automatically excluded.</p>
+      </fieldset>
+      <div className="grid gap-1.5"><label htmlFor={`${formId}-exam-date`} className="text-xs font-semibold opacity-80">Level exam date (within the level period)</label><GlassInput id={`${formId}-exam-date`} type="date" min={startDate || undefined} max={endDate || undefined} required value={examDate} onChange={(e) => setExamDate(e.target.value)} /></div>
+      <div className="grid gap-1.5"><label htmlFor={`${formId}-exam-time`} className="text-xs font-semibold opacity-80">Exam start time</label><GlassInput id={`${formId}-exam-time`} type="time" min="08:00" max="18:00" required value={examTime} onChange={(e) => setExamTime(e.target.value)} /></div>
+      <div className="grid gap-1.5"><label htmlFor={`${formId}-report-time`} className="text-xs font-semibold opacity-80">Next-level report-back time</label><GlassInput id={`${formId}-report-time`} type="time" min="08:00" max="18:00" required value={reportBackTime} onChange={(e) => setReportBackTime(e.target.value)} /><p className="text-xs opacity-65">Report-back date is {reportBackDate} (one week after the exam).</p></div>
+      {!classRequired && <p className="md:col-span-2 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 text-sm">This term timetable is for the selected class and assigned teacher. Teacher proposals require admin or Head of Academics approval. The public website timetable remains managed separately in Website CMS.</p>}
 
       {/* Submit Buttons */}
       <div className="md:col-span-2 flex flex-wrap items-center gap-3 pt-2">

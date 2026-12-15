@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { notifications, schoolHolidays, users } from "@/db/schema";
@@ -14,12 +14,39 @@ export async function GET(request: Request) {
   if (request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) {
-    return NextResponse.json({ error: "Email delivery is not configured" }, { status: 503 });
-  }
-
   const today = getKampalaDate();
   const reminderThrough = addCalendarDays(today, 14);
+  const upcomingThrough = addCalendarDays(today, 7);
+  const upcomingHolidays = await db.select().from(schoolHolidays).where(and(
+    eq(schoolHolidays.status, "approved"),
+    gte(schoolHolidays.startsOn, today),
+    lte(schoolHolidays.startsOn, upcomingThrough),
+  )).limit(100);
+  const activeUsers = await db.select({ id: users.id }).from(users).where(and(
+    inArray(users.status, ["active", "registered"]),
+    isNull(users.deletedAt),
+    ne(users.role, "applicant"),
+  ));
+  let upcomingHolidayNotifications = 0;
+  for (const holiday of upcomingHolidays) {
+    const title = `Upcoming holiday: ${holiday.title} · ${holiday.startsOn}`;
+    const existing = activeUsers.length ? await db.select({ userId: notifications.userId }).from(notifications)
+      .where(and(eq(notifications.title, title), inArray(notifications.userId, activeUsers.map((item) => item.id)))) : [];
+    const alreadyNotified = new Set(existing.map((item) => item.userId));
+    const freshUsers = activeUsers.filter((recipient) => !alreadyNotified.has(recipient.id));
+    const date = holiday.endsOn && holiday.endsOn !== holiday.startsOn
+      ? `${formatHolidayDate(holiday.startsOn)} to ${formatHolidayDate(holiday.endsOn)}`
+      : formatHolidayDate(holiday.startsOn);
+    for (let offset = 0; offset < freshUsers.length; offset += 1000) {
+      const batch = freshUsers.slice(offset, offset + 1000);
+      await db.insert(notifications).values(batch.map((recipient) => ({
+        userId: recipient.id,
+        title,
+        body: `${holiday.category === "public_holiday" ? "Public holiday" : "School holiday"} is coming on ${date}.${holiday.details ? ` ${holiday.details}` : ""}`,
+      })));
+      upcomingHolidayNotifications += batch.length;
+    }
+  }
   const pendingHolidays = await db.select().from(schoolHolidays).where(and(
     eq(schoolHolidays.status, "pending"),
     isNull(schoolHolidays.reminderSentAt),
@@ -39,12 +66,12 @@ export async function GET(request: Request) {
   let remindedHolidayCount = 0;
   for (const holiday of pendingHolidays) {
     const reminderBody = `${holiday.title} is scheduled for ${formatHolidayDate(holiday.startsOn)} and still needs approval before it is announced to students.`;
-    const results = await Promise.all(staff.map((recipient) => sendEmail({
+    const results = process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL ? await Promise.all(staff.map((recipient) => sendEmail({
       to: recipient.email,
       subject: `Approval reminder: upcoming holiday ${holiday.title}`,
       html: `<p>Hello ${escapeHtml(recipient.name ?? "School administrator")},</p><p><strong>${escapeHtml(holiday.title)}</strong> is scheduled for ${formatHolidayDate(holiday.startsOn)} and still needs approval before it is announced to students.</p><p>Please sign in to the administrator or Head of Academics portal and review Holiday approvals.</p>`,
       dedupeKey: `school-holiday-approval-reminder:${holiday.id}:${recipient.id}`,
-    })));
+    }))) : [];
     const allSent = results.every((result) => result.sent);
     sentCount += results.filter((result) => result.sent).length;
     failedCount += results.filter((result) => !result.sent).length;
@@ -69,5 +96,5 @@ export async function GET(request: Request) {
     remindedHolidayCount++;
   }
 
-  return NextResponse.json({ ok: failedCount === 0, remindedHolidayCount, sentCount, failedCount });
+  return NextResponse.json({ ok: failedCount === 0, remindedHolidayCount, upcomingHolidayNotifications, sentCount, failedCount });
 }

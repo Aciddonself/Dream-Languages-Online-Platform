@@ -64,6 +64,7 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
       className: classes.name,
       teacherName: users.displayName,
       publicationStatus: timetableSessions.publicationStatus,
+      scheduleType: timetableSessions.scheduleType,
     }).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id)).leftJoin(users, eq(timetableSessions.teacherId, users.id))
       .where(and(gt(timetableSessions.startsAt, new Date()), sql`${timetableSessions.startsAt} <= ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}`))
       .orderBy(asc(timetableSessions.startsAt)).limit(100),
@@ -96,6 +97,7 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
         id: session.id, title: session.title, startsAt: session.startsAt, endsAt: session.endsAt,
         deliveryMode: session.deliveryMode as "online" | "physical", room: session.room, meetUrl: session.meetUrl,
         className: session.className, teacherName: session.teacherName, publicationStatus: session.publicationStatus,
+        scheduleType: session.scheduleType,
       }))} href="/hoc/timetable" />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">

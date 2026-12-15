@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, isNotNull, lt, lte, gte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, gte, ne, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { enrolments, feeSchedules, notifications, payments, timetableSessions, users } from "@/db/schema";
+import { enrolments, feeSchedules, notifications, payments, schoolHolidays, timetableSessions, users } from "@/db/schema";
 import { createTextPdf } from "@/lib/pdf";
 import { sendEmail } from "@/lib/email";
 import { formatSchoolDateTime } from "@/lib/school-time";
@@ -20,6 +20,24 @@ export async function GET(request: Request) {
 
   const schoolDateParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const today = `${schoolDateParts.find((part) => part.type === "year")?.value}-${schoolDateParts.find((part) => part.type === "month")?.value}-${schoolDateParts.find((part) => part.type === "day")?.value}`;
+  const holidayReminderThrough = new Date(`${today}T00:00:00.000Z`);
+  holidayReminderThrough.setUTCDate(holidayReminderThrough.getUTCDate() + 7);
+  const holidayThroughDate = holidayReminderThrough.toISOString().slice(0, 10);
+  const upcomingHolidays = await db.select().from(schoolHolidays).where(and(eq(schoolHolidays.status, "approved"), gte(schoolHolidays.startsOn, today), lte(schoolHolidays.startsOn, holidayThroughDate))).limit(100);
+  const activeUsers = await db.select({ id: users.id }).from(users).where(and(inArray(users.status, ["active", "registered"]), isNull(users.deletedAt), ne(users.role, "applicant")));
+  let holidayNotifications = 0;
+  for (const holiday of upcomingHolidays) {
+    const title = `Upcoming holiday: ${holiday.title} · ${holiday.startsOn}`;
+    const existing = activeUsers.length ? await db.select({ userId: notifications.userId }).from(notifications).where(and(eq(notifications.title, title), inArray(notifications.userId, activeUsers.map((item) => item.id)))) : [];
+    const notified = new Set(existing.map((item) => item.userId));
+    const recipients = activeUsers.filter((item) => !notified.has(item.id));
+    const dateText = holiday.endsOn && holiday.endsOn !== holiday.startsOn ? `${holiday.startsOn} to ${holiday.endsOn}` : holiday.startsOn;
+    for (let offset = 0; offset < recipients.length; offset += 1000) {
+      const batch = recipients.slice(offset, offset + 1000);
+      await db.insert(notifications).values(batch.map((recipient) => ({ userId: recipient.id, title, body: `${holiday.category === "public_holiday" ? "Public holiday" : "School holiday"} is coming on ${dateText}.${holiday.details ? ` ${holiday.details}` : ""}` })));
+      holidayNotifications += batch.length;
+    }
+  }
   const dueSchedules = await db.select({ id: feeSchedules.id, studentId: feeSchedules.studentId, amount: feeSchedules.amount, paid: feeSchedules.paid, currency: feeSchedules.currency, dueDate: feeSchedules.dueDate })
     .from(feeSchedules).where(sql`${feeSchedules.paid} < ${feeSchedules.amount} and ${feeSchedules.dueDate} is not null`);
   const dueGroups = new Map<string, { studentId: string; dueDate: string; currency: string; balance: number }>();
@@ -161,5 +179,5 @@ export async function GET(request: Request) {
       else failedCount++;
     }
   }
-  return NextResponse.json({ ok: failedCount === 0, sentCount, failedCount, portalReminders, emailConfigured });
+  return NextResponse.json({ ok: failedCount === 0, sentCount, failedCount, portalReminders, holidayNotifications, emailConfigured });
 }

@@ -34,7 +34,7 @@ export default async function TeacherDashboard() {
     db.select({
       id: timetableSessions.id, title: timetableSessions.title, startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt,
       room: timetableSessions.room, meetUrl: timetableSessions.meetUrl, deliveryMode: timetableSessions.deliveryMode,
-      publicationStatus: timetableSessions.publicationStatus, className: classes.name,
+      publicationStatus: timetableSessions.publicationStatus, scheduleType: timetableSessions.scheduleType, className: classes.name,
     }).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id))
       .where(and(eq(timetableSessions.teacherId, user.id), isNotNull(timetableSessions.classId), gt(timetableSessions.startsAt, new Date()), sql`${timetableSessions.startsAt} <= ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}`, inArray(timetableSessions.publicationStatus, ["published", "pending"])))
       .orderBy(timetableSessions.startsAt).limit(100),
@@ -68,6 +68,7 @@ export default async function TeacherDashboard() {
         id: session.id, title: session.title, startsAt: session.startsAt, endsAt: session.endsAt,
         deliveryMode: session.deliveryMode as "online" | "physical", room: session.room, meetUrl: session.meetUrl,
         className: session.className, publicationStatus: session.publicationStatus,
+        scheduleType: session.scheduleType,
       }))} href="/teacher/timetable" />
 
       <div className="grid md:grid-cols-2 gap-4 mb-6">

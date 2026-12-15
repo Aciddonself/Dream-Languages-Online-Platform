@@ -253,6 +253,13 @@
       "when": 1797318841592,
       "tag": "0035_website_timetable_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797332577704,
+      "tag": "0036_level_timetable_plan",
+      "breakpoints": true
     }
   ]
 }

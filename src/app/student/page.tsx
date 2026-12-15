@@ -158,6 +158,7 @@ export default async function StudentDashboard() {
       meetUrl: timetableSessions.meetUrl,
       room: timetableSessions.room,
       deliveryMode: timetableSessions.deliveryMode,
+      scheduleType: timetableSessions.scheduleType,
       liveStartedAt: timetableSessions.liveStartedAt,
       liveEndedAt: timetableSessions.liveEndedAt,
       className: classes.name,
@@ -348,6 +349,7 @@ export default async function StudentDashboard() {
         room: session.room,
         meetUrl: session.meetUrl,
         className: session.className,
+        scheduleType: session.scheduleType,
         publicationStatus: "published",
       }))} href="/student/timetable" />
 

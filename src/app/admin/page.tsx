@@ -64,7 +64,7 @@ export default async function AdminDashboard() {
   const timetableRows = await db.select({
     id: timetableSessions.id, title: timetableSessions.title, startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt,
     deliveryMode: timetableSessions.deliveryMode, room: timetableSessions.room, meetUrl: timetableSessions.meetUrl,
-    publicationStatus: timetableSessions.publicationStatus, className: classes.name, teacherName: users.displayName,
+    publicationStatus: timetableSessions.publicationStatus, scheduleType: timetableSessions.scheduleType, className: classes.name, teacherName: users.displayName,
   }).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id))
     .leftJoin(users, eq(timetableSessions.teacherId, users.id))
     .where(and(gt(timetableSessions.startsAt, new Date()), sql`${timetableSessions.startsAt} <= ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}`, eq(timetableSessions.publicationStatus, "published")))
@@ -95,6 +95,7 @@ export default async function AdminDashboard() {
         id: session.id, title: session.title, startsAt: session.startsAt, endsAt: session.endsAt,
         deliveryMode: session.deliveryMode as "online" | "physical", room: session.room, meetUrl: session.meetUrl,
         className: session.className, teacherName: session.teacherName, publicationStatus: session.publicationStatus,
+        scheduleType: session.scheduleType,
       }))} href="/admin/timetable" />
 
       {/* Stat cards (Edutera-style) */}
