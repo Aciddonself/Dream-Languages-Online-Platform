@@ -46,7 +46,7 @@ export default async function StudentMaterialsPage() {
       <h1 className="display-font text-3xl font-bold mb-2">Class Materials</h1>
       <p className="text-sm opacity-65 mb-5">Videos, audio lessons, and documents shared by teachers of your enrolled classes.</p>
       <div className="grid gap-3">
-        {items.length ? items.map((item) => <ClassMaterialCard key={item.id} item={item} />)
+        {items.length ? items.map((item) => <ClassMaterialCard key={item.id} item={item} canRead />)
           : <GlassCard className="p-5 text-sm opacity-65">Your teachers have not uploaded any learning materials yet.</GlassCard>}
       </div>
     </PortalShell>
