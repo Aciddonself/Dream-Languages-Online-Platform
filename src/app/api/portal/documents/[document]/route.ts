@@ -5,7 +5,7 @@ import { attendance, certificates, classes, departments, enrolments, exams, leve
 import { getCurrentUser } from "@/lib/auth";
 import { calculateAttendanceSummary } from "@/lib/attendance";
 import { createDlaDigitalStampJpeg, createDlaFormPdf, createTextPdf, readDlaLogoJpeg, readProfilePhotoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng, type PdfStamp } from "@/lib/pdf";
-import { createReportCardPdf } from "@/lib/report-card-pdf";
+import { createReportCardPdf, REPORT_CARD_TEMPLATE_VERSION } from "@/lib/report-card-pdf";
 import { createStudentRegistrationFormPdf } from "@/lib/registration-form-pdf";
 import { createStudentRulesPdf } from "@/lib/student-rules-pdf";
 
@@ -149,6 +149,7 @@ export async function GET(
           translation: results.translation,
           grammar: results.grammar,
           departmentCode: departments.code,
+          levelName: levels.name,
           comments: results.comments,
           assessmentType: exams.assessmentType,
           startsAt: exams.startsAt,
@@ -161,6 +162,7 @@ export async function GET(
         .innerJoin(exams, eq(results.examId, exams.id))
         .leftJoin(classes, eq(results.classId, classes.id))
         .leftJoin(departments, eq(classes.departmentId, departments.id))
+        .leftJoin(levels, eq(classes.levelId, levels.id))
         .where(and(...resultFilters)),
       db
         .select({ classId: classes.id, className: classes.name, departmentName: departments.name, levelName: levels.name })
@@ -212,7 +214,7 @@ export async function GET(
       registrationNumber: reportNumber,
       language: enrollmentRows.map((row) => row.departmentName).filter(Boolean).join(", ") || "Pending placement",
       departmentCode: publishedResults.find((row) => row.departmentCode)?.departmentCode ?? null,
-      level: enrollmentRows.map((row) => row.levelName).filter(Boolean).join(", ") || "Not assigned",
+      level: latestResult?.levelName ?? (enrollmentRows.map((row) => row.levelName).filter(Boolean).join(", ") || "Not assigned"),
       reportingPeriod,
       date: dateLabel(new Date()),
       assessments: [...publishedResults]
@@ -242,7 +244,7 @@ export async function GET(
         "Content-Disposition": `attachment; filename="dla-${document}-${reportNumber.replaceAll("/", "-")}.pdf"`,
         "Cache-Control": "private, no-store, max-age=0, must-revalidate",
         "Pragma": "no-cache",
-        "X-DLA-Report-Template": "2026-12-11",
+        "X-DLA-Report-Template": REPORT_CARD_TEMPLATE_VERSION,
       },
     });
 

@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { attendance, auditLogs, classes, departments, enrolments, exams, levels, results, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { calculateAttendanceSummary } from "@/lib/attendance";
-import { createReportCardPdf } from "@/lib/report-card-pdf";
+import { createReportCardPdf, REPORT_CARD_TEMPLATE_VERSION } from "@/lib/report-card-pdf";
 import { readDlaLogoJpeg, readReportCardLogoJpeg, readReportCardWatermarkPng } from "@/lib/pdf";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +82,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ stud
         translation: results.translation,
         grammar: results.grammar,
         departmentCode: departments.code,
+        levelName: levels.name,
         comments: results.comments,
         startsAt: exams.startsAt,
         publishedAt: results.publishedAt,
@@ -91,6 +92,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ stud
         .innerJoin(exams, eq(results.examId, exams.id))
         .leftJoin(classes, eq(results.classId, classes.id))
         .leftJoin(departments, eq(classes.departmentId, departments.id))
+        .leftJoin(levels, eq(classes.levelId, levels.id))
         .where(and(eq(results.studentId, studentId), eq(results.published, true)))
         .orderBy(asc(exams.startsAt), asc(exams.title)),
       db.select({ classId: classes.id, className: classes.name, departmentName: departments.name, levelName: levels.name })
@@ -136,7 +138,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ stud
       registrationNumber: student.registrationNumber ?? "Pending assignment",
       language: enrollmentRows.map((row) => row.departmentName).filter(Boolean).join(", ") || "Pending placement",
       departmentCode: publishedResults.find((row) => row.departmentCode)?.departmentCode ?? null,
-      level: enrollmentRows.map((row) => row.levelName).filter(Boolean).join(", ") || "Not assigned",
+      level: latestResult?.levelName ?? (enrollmentRows.map((row) => row.levelName).filter(Boolean).join(", ") || "Not assigned"),
       reportingPeriod,
       date: dateLabel(new Date()),
       assessments: [...publishedResults]
@@ -172,6 +174,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ stud
       "Content-Disposition": `${download ? "attachment" : "inline"}; filename="dla-report-card-${registration}.pdf"`,
       "Cache-Control": "private, no-store, max-age=0, must-revalidate",
       "Pragma": "no-cache",
+      "X-DLA-Report-Template": REPORT_CARD_TEMPLATE_VERSION,
     } });
   } catch (error) {
     console.error("Could not generate admin report-card preview", error);

@@ -43,6 +43,8 @@ export type ReportCardData = {
   stamp: ReportCardStamp;
 };
 
+export const REPORT_CARD_TEMPLATE_VERSION = "2026-12-15";
+
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
 const RASTER_WIDTH = 1785;
@@ -135,16 +137,16 @@ function fitAllComments(data: ReportCardData, width: number, maxHeight: number) 
     { title: "Recommendation", value: data.recommendation },
   ];
   for (let size = 7.2; size >= 2.2; size -= 0.2) {
-    const lineHeight = size + 1.4;
+    const lineHeight = size * 1.42;
     const wrapped = sections.map(({ title, value }) => ({
       title,
       lines: wrapCompleteToWidth(tidy(value), width, size),
     }));
-    const height = wrapped.reduce((sum, section) => sum + size + 3 + section.lines.length * lineHeight + 2, 0);
+    const height = wrapped.reduce((sum, section, index) => sum + size + 4 + section.lines.length * lineHeight + (index < wrapped.length - 1 ? 6 : 0), 0);
     if (height <= maxHeight) return { sections: wrapped, size, lineHeight };
   }
   const size = 2.2;
-  return { sections: sections.map(({ title, value }) => ({ title, lines: wrapCompleteToWidth(tidy(value), width, size) })), size, lineHeight: size + 1.4 };
+  return { sections: sections.map(({ title, value }) => ({ title, lines: wrapCompleteToWidth(tidy(value), width, size) })), size, lineHeight: size * 1.42 };
 }
 
 function tidy(value: string | null | undefined, fallback = "Not recorded") {
@@ -234,7 +236,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
       `<line x1="51" y1="${rowY + skillRowHeight}" x2="544" y2="${rowY + skillRowHeight}" stroke="${NAVY}" stroke-width="0.7"/>`,
       text(fitToWidth(result.title, 319, skillFontSize), 65, rowY + skillRowHeight * 0.72, skillFontSize),
       text(String(result.score), 423, rowY + skillRowHeight * 0.72, skillFontSize, BODY, 400, "middle"),
-      text(fitToWidth(tidy(result.grade, result.score === null ? "Pending" : "—"), 84, skillFontSize), 485, rowY + skillRowHeight * 0.72, skillFontSize, BODY, 400, "middle"),
+      text(fitToWidth(tidy(result.grade, result.score === null ? "Pending" : "—"), 78, skillFontSize), 499, rowY + skillRowHeight * 0.72, skillFontSize, BODY, 400, "middle"),
     ].join("");
   }).join("");
   const overallY = 326 + resultsRows.length * skillRowHeight;
@@ -243,7 +245,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     `<line x1="51" y1="${overallY + 25}" x2="544" y2="${overallY + 25}" stroke="${NAVY}" stroke-width="0.7"/>`,
     text(data.departmentCode === "GER" ? "Summe" : "Overall Result", 65, overallY + 16, 9.5, NAVY, 700),
     text(average === null ? "Pending" : `${average}%`, 423, overallY + 16, 9.2, NAVY, 700, "middle"),
-    text(tidy(data.finalGrade, "Pending"), 485, overallY + 16, 8.8, NAVY, 700, "middle"),
+    text(fitToWidth(tidy(data.finalGrade, "Pending"), 78, 7.6), 499, overallY + 16, 7.6, NAVY, 700, "middle"),
   ].join("");
   const academicBottom = overallY + 25;
   const sectionsY = Math.max(447, academicBottom + 10);
@@ -251,12 +253,17 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
   const gradingY = finalY + 30;
   const signatureY = gradingY + 43;
   const commentLayout = fitAllComments(data, 465, 150);
-  let commentY = sectionsY + 65;
-  const commentsSvg = commentLayout.sections.map((section) => {
-    const parts = [text(section.title, 62, commentY, 6.8, NAVY, 700)];
-    commentY += commentLayout.size + 3;
-    parts.push(textLines(section.lines, 62, commentY, commentLayout.size, commentLayout.lineHeight, BODY));
-    commentY += section.lines.length * commentLayout.lineHeight + 2;
+  let commentY = sectionsY + 64;
+  const commentsSvg = commentLayout.sections.map((section, index) => {
+    const parts = [`<rect x="62" y="${commentY - 5}" width="2.2" height="7" rx="1" fill="${GOLD}"/>`, text(section.title, 69, commentY, 6.6, NAVY, 700)];
+    commentY += commentLayout.size + 4;
+    parts.push(textLines(section.lines, 69, commentY, commentLayout.size, commentLayout.lineHeight, BODY));
+    commentY += section.lines.length * commentLayout.lineHeight;
+    if (index < commentLayout.sections.length - 1) {
+      commentY += 3;
+      parts.push(`<line x1="62" y1="${commentY}" x2="533" y2="${commentY}" stroke="#d8e1ed" stroke-width="0.45"/>`);
+      commentY += 3;
+    }
     return parts.join("");
   }).join("");
   const germanGrades = data.departmentCode === "GER";
@@ -316,7 +323,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     <path d="M51 319v7h493v-7" fill="${NAVY}"/>
     ${text(data.departmentCode === "GER" ? "Modul" : "Module", 173, 319, 9, "#ffffff", 700, "middle")}
     ${text(data.departmentCode === "GER" ? "Punkte" : "Score", 423, 319, 9, "#ffffff", 700, "middle")}
-    ${text(data.departmentCode === "GER" ? "Note" : "Grade", 485, 319, 9, "#ffffff", 700, "middle")}
+    ${text(data.departmentCode === "GER" ? "Note" : "Grade", 499, 319, 9, "#ffffff", 700, "middle")}
     ${assessmentsSvg}
     ${overallRow}
     <rect x="51" y="326" width="493" height="${academicBottom - 326}" rx="5" fill="none" stroke="${NAVY}" stroke-width="0.9"/>
