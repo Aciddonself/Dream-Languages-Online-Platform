@@ -128,6 +128,25 @@ function fitToWidth(value: string, maxWidth: number, size: number) {
   return fitted ? `${fitted}...` : "...";
 }
 
+function fitAllComments(data: ReportCardData, width: number, maxHeight: number) {
+  const sections = [
+    { title: "Strengths", value: data.strengths },
+    { title: "Areas for improvement", value: data.areasForImprovement },
+    { title: "Recommendation", value: data.recommendation },
+  ];
+  for (let size = 7.2; size >= 2.2; size -= 0.2) {
+    const lineHeight = size + 1.4;
+    const wrapped = sections.map(({ title, value }) => ({
+      title,
+      lines: wrapCompleteToWidth(tidy(value), width, size),
+    }));
+    const height = wrapped.reduce((sum, section) => sum + size + 3 + section.lines.length * lineHeight + 2, 0);
+    if (height <= maxHeight) return { sections: wrapped, size, lineHeight };
+  }
+  const size = 2.2;
+  return { sections: sections.map(({ title, value }) => ({ title, lines: wrapCompleteToWidth(tidy(value), width, size) })), size, lineHeight: size + 1.4 };
+}
+
 function tidy(value: string | null | undefined, fallback = "Not recorded") {
   const normalized = value?.replace(/\s+/g, " ").trim();
   return normalized || fallback;
@@ -205,8 +224,8 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
       return { title: departmentCodes.length > 1 ? `${code} · ${module.label}` : module.label, score, grade };
     }).filter((result) => result.score !== null);
   });
-  const skillRowHeight = Math.max(10, Math.min(25, 100 / Math.max(resultsRows.length, 1)));
-  const skillFontSize = Math.max(6.5, Math.min(9.2, skillRowHeight * 0.36));
+  const skillRowHeight = Math.min(25, 100 / Math.max(resultsRows.length, 1));
+  const skillFontSize = Math.max(3.2, Math.min(9.2, skillRowHeight * 0.36));
   const assessmentsSvg = resultsRows.map((result, index) => {
     const rowY = 326 + index * skillRowHeight;
     const fill = index % 2 ? "#f4f7fc" : "#ffffff";
@@ -228,26 +247,18 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
   ].join("");
   const academicBottom = overallY + 25;
   const sectionsY = Math.max(447, academicBottom + 10);
-  const finalY = sectionsY + 150;
-  const gradingY = finalY + 32;
-  const signatureY = gradingY + 58;
-  const commentWidth = 245;
-  const commentSize = 7.2;
-  const strengthsLines = wrapToWidth(tidy(data.strengths), commentWidth, commentSize, 2);
-  const improvementLines = wrapToWidth(tidy(data.areasForImprovement), commentWidth, commentSize, 2);
-  const commentRecommendation = wrapToWidth(tidy(data.recommendation), commentWidth, commentSize, 2);
-  const commentsSvg = [
-    text("Teacher’s Comments", 287, sectionsY + 17, 10.2, "#ffffff", 700),
-    text("Strengths", 284, sectionsY + 37, 8.2, NAVY, 700),
-    textLines(strengthsLines, 284, sectionsY + 50, commentSize, 8.5, BODY),
-    `<line x1="284" y1="${sectionsY + 66}" x2="529" y2="${sectionsY + 66}" stroke="#8191a8" stroke-width="0.55"/>`,
-    text("Areas for improvement", 284, sectionsY + 81, 8.2, NAVY, 700),
-    textLines(improvementLines, 284, sectionsY + 94, commentSize, 8.5, BODY),
-    `<line x1="284" y1="${sectionsY + 110}" x2="529" y2="${sectionsY + 110}" stroke="#8191a8" stroke-width="0.55"/>`,
-    text("Recommendation", 284, sectionsY + 125, 8.2, NAVY, 700),
-    textLines(commentRecommendation, 284, sectionsY + 138, commentSize, 8.5, BODY),
-    text("Full comments continue on the next page.", 284, sectionsY + 154, 6.4, MUTED),
-  ].join("");
+  const finalY = sectionsY + 228;
+  const gradingY = finalY + 30;
+  const signatureY = gradingY + 43;
+  const commentLayout = fitAllComments(data, 465, 158);
+  let commentY = sectionsY + 56;
+  const commentsSvg = commentLayout.sections.map((section) => {
+    const parts = [text(section.title, 62, commentY, 6.8, NAVY, 700)];
+    commentY += commentLayout.size + 3;
+    parts.push(textLines(section.lines, 62, commentY, commentLayout.size, commentLayout.lineHeight, BODY));
+    commentY += section.lines.length * commentLayout.lineHeight + 2;
+    return parts.join("");
+  }).join("");
   const germanGrades = data.departmentCode === "GER";
   const gradingHeaders = germanGrades ? ["90-100", "80-89", "70-79", "60-69", "50-59", "0-49"] : ["80-100", "70-79", "60-69", "50-59", "0-49"];
   const gradingLabels = germanGrades ? ["Sehr gut", "Gut", "Befriedigend", "Ausreichend", "Mangelhaft", "Ungenügend"] : ["Very Good", "Good", "Satisfactory", "Pass", "Fail"];
@@ -255,10 +266,10 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     const cellWidth = 493 / gradingHeaders.length;
     const x = 51 + index * cellWidth;
     return [
-      `<rect x="${x}" y="${gradingY + 37}" width="${cellWidth}" height="19" fill="${index % 2 ? "#f2f6fb" : "#ffffff"}"/>`,
-      text(value, x + cellWidth / 2, gradingY + 32, 8, "#ffffff", 700, "middle"),
-      text(gradingLabels[index], x + cellWidth / 2, gradingY + 51, 7.1, BODY, 400, "middle"),
-      `<line x1="${x}" y1="${gradingY + 18}" x2="${x}" y2="${gradingY + 56}" stroke="${NAVY}" stroke-width="0.55"/>`,
+      `<rect x="${x}" y="${gradingY + 15}" width="${cellWidth}" height="26" fill="${index % 2 ? "#f2f6fb" : "#ffffff"}"/>`,
+      text(value, x + cellWidth / 2, gradingY + 26, 6.4, "#ffffff", 700, "middle"),
+      text(gradingLabels[index], x + cellWidth / 2, gradingY + 37, 5.6, BODY, 400, "middle"),
+      `<line x1="${x}" y1="${gradingY + 14}" x2="${x}" y2="${gradingY + 41}" stroke="${NAVY}" stroke-width="0.55"/>`,
     ].join("");
   }).join("");
   const signerTitle = tidy(data.stamp.stamperTitle, "Authorised Signatory");
@@ -309,144 +320,32 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     <rect x="51" y="326" width="493" height="${academicBottom - 326}" rx="5" fill="none" stroke="${NAVY}" stroke-width="0.9"/>
     <line x1="389" y1="304" x2="389" y2="${academicBottom}" stroke="${NAVY}" stroke-width="0.55"/>
     <line x1="454" y1="304" x2="454" y2="${academicBottom}" stroke="${NAVY}" stroke-width="0.55"/>
-    <rect x="51" y="${sectionsY}" width="210" height="158" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
-    <path d="M58 ${sectionsY}h196a7 7 0 0 1 7 7v15h-210v-15a7 7 0 0 1 7-7z" fill="${NAVY}"/>
-    ${text("Attendance Summary", 62, sectionsY + 17, 9.4, "#ffffff", 700)}
-    ${text("Total Classes:", 62, sectionsY + 43, 8.5)}
-    ${text(String(data.attendance.total), 250, sectionsY + 43, 8.5, BODY, 600, "end")}
-    <line x1="51" y1="${sectionsY + 48}" x2="261" y2="${sectionsY + 48}" stroke="${NAVY}" stroke-width="0.5"/>
-    ${text("Classes Attended:", 62, sectionsY + 68, 8.5)}
-    ${text(String(data.attendance.attended), 250, sectionsY + 68, 8.5, BODY, 600, "end")}
-    <line x1="51" y1="${sectionsY + 73}" x2="261" y2="${sectionsY + 73}" stroke="${NAVY}" stroke-width="0.5"/>
-    ${text("Classes Missed:", 62, sectionsY + 93, 8.5)}
-    ${text(String(data.attendance.missed), 250, sectionsY + 93, 8.5, BODY, 600, "end")}
-    <line x1="51" y1="${sectionsY + 98}" x2="261" y2="${sectionsY + 98}" stroke="${NAVY}" stroke-width="0.5"/>
-    ${text("Attendance Rate:", 62, sectionsY + 119, 8.5)}
-    ${text(`${data.attendance.rate}%`, 250, sectionsY + 119, 8.5, BODY, 600, "end")}
-    <rect x="271" y="${sectionsY}" width="273" height="158" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
-    <path d="M278 ${sectionsY}h259a7 7 0 0 1 7 7v15h-273v-15a7 7 0 0 1 7-7z" fill="${NAVY}"/>
+    <rect x="51" y="${sectionsY}" width="493" height="30" rx="7" fill="${PALE_BLUE}" stroke="${NAVY}" stroke-width="0.8"/>
+    ${text("ATTENDANCE", 62, sectionsY + 12, 6.6, NAVY, 700)}
+    ${text(`Total classes: ${data.attendance.total}     Attended: ${data.attendance.attended}     Missed: ${data.attendance.missed}     Rate: ${data.attendance.rate}%`, 62, sectionsY + 23, 7.2, BODY, 600)}
+    <rect x="51" y="${sectionsY + 34}" width="493" height="${finalY - sectionsY - 42}" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
+    <path d="M58 ${sectionsY + 34}h479a7 7 0 0 1 7 7v13h-493v-13a7 7 0 0 1 7-7z" fill="${NAVY}"/>
+    ${text("TEACHER COMMENTS", 62, sectionsY + 47, 7.6, "#ffffff", 700)}
     ${commentsSvg}
-    <rect x="51" y="${finalY}" width="493" height="35" rx="8" fill="${PALE_BLUE}"/>
-    ${text("Final Grade:", 115, finalY + 22, 10, NAVY, 700, "middle")}
-    <rect x="181" y="${finalY + 5}" width="93" height="25" rx="6" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
-    ${text(limit(tidy(data.finalGrade, "Pending"), 13), 227.5, finalY + 21, 8.5, NAVY, 700, "middle")}
-    ${text("Status:", 332, finalY + 22, 10, NAVY, 700, "middle")}
-    <rect x="361" y="${finalY + 5}" width="110" height="25" rx="6" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
-    ${text(limit(tidy(data.status, "Pending"), 16), 416, finalY + 21, 8, NAVY, 700, "middle")}
-    ${text("GRADING KEY", 51, gradingY + 11, 9, NAVY, 700)}
-    <rect x="51" y="${gradingY + 18}" width="493" height="38" rx="4" fill="${NAVY}"/>
+    <rect x="51" y="${finalY}" width="493" height="25" rx="7" fill="${PALE_BLUE}"/>
+    ${text("Final Grade:", 115, finalY + 16, 8.4, NAVY, 700, "middle")}
+    <rect x="181" y="${finalY + 3}" width="93" height="19" rx="5" fill="#ffffff" stroke="${NAVY}" stroke-width="0.8"/>
+    ${text(fitToWidth(tidy(data.finalGrade, "Pending"), 83, 7), 227.5, finalY + 16, 7, NAVY, 700, "middle")}
+    ${text("Status:", 332, finalY + 16, 8.4, NAVY, 700, "middle")}
+    <rect x="361" y="${finalY + 3}" width="110" height="19" rx="5" fill="#ffffff" stroke="${NAVY}" stroke-width="0.8"/>
+    ${text(fitToWidth(tidy(data.status, "Pending"), 99, 6.5), 416, finalY + 16, 6.5, NAVY, 700, "middle")}
+    ${text("GRADING KEY", 51, gradingY + 10, 7, NAVY, 700)}
+    <rect x="51" y="${gradingY + 14}" width="493" height="27" rx="4" fill="${NAVY}"/>
     ${gradingCells}
-    <rect x="51" y="${signatureY}" width="493" height="130" rx="7" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
-    <path d="M58 ${signatureY}h479a7 7 0 0 1 7 7v14h-493v-14a7 7 0 0 1 7-7z" fill="${NAVY}"/>
-    ${text("Official Approval", 66, signatureY + 15, 9, "#ffffff", 700)}
-    <image href="${stampImage}" x="59" y="${signatureY + 4}" width="122" height="122" preserveAspectRatio="xMidYMid meet"/>
-    ${text(limit(signerName, 42), 355, signatureY + 75, 11, NAVY, 700, "middle")}
-    ${text(limit(signerTitle, 45), 355, signatureY + 97, 9.2, MUTED, 600, "middle")}
+    <rect x="51" y="${signatureY}" width="493" height="${Math.max(62, Math.min(82, 833 - signatureY))}" rx="7" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
+    <path d="M58 ${signatureY}h479a7 7 0 0 1 7 7v12h-493v-12a7 7 0 0 1 7-7z" fill="${NAVY}"/>
+    ${text("Official Approval", 66, signatureY + 13, 7.6, "#ffffff", 700)}
+    <image href="${stampImage}" x="65" y="${signatureY + 17}" width="55" height="55" preserveAspectRatio="xMidYMid meet"/>
+    ${text(fitToWidth(signerName, 300, 8), 340, signatureY + 43, 8, NAVY, 700, "middle")}
+    ${text(fitToWidth(signerTitle, 300, 7), 340, signatureY + 58, 7, MUTED, 600, "middle")}
     <rect y="836" width="595.28" height="5.89" fill="${NAVY}"/>
     <rect y="833" width="595.28" height="2.5" fill="${GOLD}"/>
   </svg>`;
-}
-
-function continuationSvg(data: ReportCardData, assessments: ReportCardAssessment[], pageNumber: number) {
-  const logo = dataUri(data.logoJpeg);
-  const rows = assessments.map((assessment, index) => {
-    const rowY = 230 + index * 34;
-    const fill = index % 2 ? "#f4f7fc" : "#ffffff";
-    return [
-      `<rect x="51" y="${rowY}" width="493" height="34" fill="${fill}"/>`,
-      text(limit(assessment.title, 63), 65, rowY + 21, 9.2),
-      text(assessment.score === null ? "—" : `${assessment.score}%`, 423, rowY + 21, 9.2, BODY, 400, "middle"),
-      text(tidy(assessment.grade, assessment.score === null ? "Pending" : "—"), 485, rowY + 21, 8.8, BODY, 400, "middle"),
-      `<line x1="51" y1="${rowY + 34}" x2="544" y2="${rowY + 34}" stroke="${NAVY}" stroke-width="0.6"/>`,
-    ].join("");
-  }).join("");
-  const bottom = 230 + assessments.length * 34;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="595.28" height="841.89" viewBox="0 0 595.28 841.89">
-    <rect width="595.28" height="841.89" fill="#ffffff"/>
-    <rect width="595.28" height="123" fill="${NAVY}"/>
-    <image href="${logo}" x="48" y="19" width="84" height="84" preserveAspectRatio="xMidYMid meet"/>
-    ${text("DREAM LANGUAGES UGANDA", 150, 46, 19, "#ffffff", 700)}
-    ${text("AND ADULT LITERACY", 150, 64, 10.8, GOLD, 700)}
-    ${text("Lifelong Training For All Ages", 150, 82, 9.2, "#dbe6f5")}
-    ${text("P.O Box 123526, Kampala-GPO  |  www.dreamlanguagesug.online", 150, 99, 8.1, "#ffffff")}
-    ${text("info@dreamlanguagesug.online  |  +256 775 566 832 / +256 742 259 976", 150, 112, 8.1, "#ffffff")}
-    <rect y="120" width="595.28" height="5" fill="${GOLD}"/>
-    ${text("ACADEMIC RESULTS", 51, 165, 12, NAVY, 700)}
-    ${text("CONTINUED", 544, 165, 8.5, MUTED, 600, "end")}
-    <rect x="51" y="184" width="493" height="46" rx="6" fill="${PALE_BLUE}"/>
-    ${text(limit(data.studentName, 52), 67, 203, 10, NAVY, 700)}
-    ${text(`Registration No.: ${limit(data.registrationNumber, 30)}`, 67, 219, 8.5, MUTED)}
-    ${text(`Page ${pageNumber}`, 528, 219, 8.5, MUTED, 400, "end")}
-    <rect x="51" y="230" width="493" height="28" rx="5" fill="${NAVY}"/>
-    <path d="M51 250v8h493v-8" fill="${NAVY}"/>
-    ${text("Assessment / Module", 205, 249, 9, "#ffffff", 700, "middle")}
-    ${text("Score (%)", 423, 249, 9, "#ffffff", 700, "middle")}
-    ${text("Grade", 485, 249, 9, "#ffffff", 700, "middle")}
-    ${rows}
-    <rect x="51" y="230" width="493" height="${bottom - 230}" rx="5" fill="none" stroke="${NAVY}" stroke-width="0.9"/>
-    <line x1="389" y1="230" x2="389" y2="${bottom}" stroke="${NAVY}" stroke-width="0.55"/>
-    <line x1="454" y1="230" x2="454" y2="${bottom}" stroke="${NAVY}" stroke-width="0.55"/>
-    <rect y="833" width="595.28" height="2.5" fill="${GOLD}"/><rect y="836" width="595.28" height="5.89" fill="${NAVY}"/>
-  </svg>`;
-}
-
-function commentsContinuationSvg(data: ReportCardData, sections: { title: string; lines: string[] }[], pageNumber: number) {
-  const logo = dataUri(data.logoJpeg);
-  let y = 240;
-  const body: string[] = [];
-  for (const section of sections) {
-    body.push(text(section.title, 60, y, 11, NAVY, 700));
-    y += 17;
-    if (!section.lines.length) {
-      body.push(text("Not recorded", 60, y, 9, MUTED));
-      y += 14;
-    } else {
-      for (const line of section.lines) { body.push(text(line, 60, y, 9, BODY)); y += 13; }
-    }
-    y += 15;
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="595.28" height="841.89" viewBox="0 0 595.28 841.89">
-    <rect width="595.28" height="841.89" fill="#ffffff"/><rect width="595.28" height="123" fill="${NAVY}"/>
-    <image href="${logo}" x="48" y="19" width="84" height="84" preserveAspectRatio="xMidYMid meet"/>
-    ${text("DREAM LANGUAGES UGANDA", 150, 46, 19, "#ffffff", 700)}
-    ${text("AND ADULT LITERACY", 150, 64, 10.8, GOLD, 700)}
-    ${text("Lifelong Training For All Ages", 150, 82, 9.2, "#dbe6f5")}
-    ${text("P.O Box 123526, Kampala-GPO  |  www.dreamlanguagesug.online", 150, 99, 8.1, "#ffffff")}
-    ${text("info@dreamlanguagesug.online  |  +256 775 566 832 / +256 742 259 976", 150, 112, 8.1, "#ffffff")}
-    <rect y="120" width="595.28" height="5" fill="${GOLD}"/>
-    ${text("TEACHER COMMENTS AND RECOMMENDATION", 51, 165, 13, NAVY, 700)}
-    <rect x="51" y="184" width="493" height="36" rx="6" fill="${PALE_BLUE}"/>
-    ${text(fitToWidth(data.studentName, 335, 10), 67, 202, 10, NAVY, 700)}
-    ${text(`Page ${pageNumber}`, 528, 206, 8.5, MUTED, 400, "end")}
-    ${body.join("")}
-    <rect y="833" width="595.28" height="2.5" fill="${GOLD}"/><rect y="836" width="595.28" height="5.89" fill="${NAVY}"/>
-  </svg>`;
-}
-
-function paginateComments(data: ReportCardData) {
-  const queue = [
-    { title: "Strengths", value: data.strengths },
-    { title: "Areas for improvement", value: data.areasForImprovement },
-    { title: "Recommendation", value: data.recommendation },
-  ].map(({ title, value }) => ({ title, lines: wrapCompleteToWidth(tidy(value, "Not recorded"), 475, 9) }));
-  const pages: { title: string; lines: string[] }[][] = [];
-  let page: { title: string; lines: string[] }[] = [];
-  let usedLines = 0;
-  for (const section of queue) {
-    let offset = 0;
-    while (offset < section.lines.length || (section.lines.length === 0 && offset === 0)) {
-      const take = Math.min(37 - usedLines, section.lines.length - offset);
-      if (take <= 0 && usedLines > 0) { pages.push(page); page = []; usedLines = 0; continue; }
-      const lines = section.lines.slice(offset, offset + Math.max(1, take));
-      page.push({ title: offset === 0 ? section.title : `${section.title} (continued)`, lines });
-      usedLines += Math.max(1, lines.length) + 2;
-      offset += lines.length;
-      if (offset >= section.lines.length) break;
-      pages.push(page); page = []; usedLines = 0;
-    }
-  }
-  if (page.length) pages.push(page);
-  return pages;
 }
 
 async function renderSvg(svg: string) {
@@ -520,18 +419,5 @@ export async function createReportCardPdf(data: ReportCardData) {
   const average = numericScores.length
     ? Math.round(numericScores.reduce((sum, score) => sum + score, 0) / numericScores.length)
     : null;
-  const pageImages = [await renderSvg(firstPageSvg(data, average))];
-  const assessmentsWithMarks = data.assessments.filter((assessment) =>
-    [assessment.score, assessment.listening, assessment.speaking, assessment.writing, assessment.reading, assessment.translation, assessment.grammar]
-      .some((score) => typeof score === "number"),
-  );
-  for (let offset = 4, page = 2; offset < assessmentsWithMarks.length; offset += 16, page++) {
-    pageImages.push(await renderSvg(continuationSvg(data, assessmentsWithMarks.slice(offset, offset + 16), page)));
-  }
-  const commentsPages = paginateComments(data);
-  const commentsStartPage = pageImages.length + 1;
-  for (const [index, page] of commentsPages.entries()) {
-    pageImages.push(await renderSvg(commentsContinuationSvg(data, page, commentsStartPage + index)));
-  }
-  return createImagePdf(pageImages);
+  return createImagePdf([await renderSvg(firstPageSvg(data, average))]);
 }
