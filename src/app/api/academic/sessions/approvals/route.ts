@@ -7,11 +7,12 @@ import { auditLogs, classes, schoolHolidays, timetableSessions, users } from "@/
 import { getCurrentUser } from "@/lib/auth";
 import { addCalendarDays, createTimetableEvents, parseTimetableDate } from "@/lib/class-timetable";
 import { notifyOne, notifySchoolAudience } from "@/lib/notification-delivery";
+import { formatTimetableDate, formatTimetableDateTime } from "@/lib/timetable-date-format";
 
 const canReview = (role: string) => ["admin", "super_admin", "head_academics"].includes(role);
 
 function conflictMessage(teacherName: string | null, className: string | null, startsAt: Date, sameClass: boolean) {
-  const when = new Intl.DateTimeFormat("en-UG", { timeZone: "Africa/Kampala", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(startsAt);
+  const when = formatTimetableDateTime(startsAt);
   if (sameClass) return `${className || "This class"} already has another timetable item at ${when} EAT. Adjust the timetable before approving it.`;
   return `${teacherName || "The assigned teacher"} already has ${className || "another class"} scheduled at ${when} EAT. Choose a different time before approving this timetable.`;
 }
@@ -137,7 +138,7 @@ export async function PATCH(request: Request) {
       await tx.insert(timetableSessions).values(replacement);
       await tx.insert(auditLogs).values({ actorId: reviewer.id, action: "adjust_and_approve_level_timetable", entityType: "timetable_series", entityId: input.scheduleGroupId!, before: { startDate: firstClass.scheduleStartDate, endDate: firstClass.scheduleEndDate, repeatDays: firstClass.repeatDays }, after: { startDate, endDate, repeatDays, examDate, reportBackDate: reportRow?.startsAt.toISOString() ?? null, note: input.note ?? null } });
     });
-    try { await notifySchoolAudience({ title: `Timetable approved: ${firstClass.title}`, body: `The timetable was reviewed and adjusted. Classes run ${startDate} to ${endDate}; exam ${examDate} at ${examTime}; report back for the next level seven days after the exam at ${reportBackTime}. View the student timetable for the full schedule.`, audience: "class", classId: firstClass.classId }); }
+    try { await notifySchoolAudience({ title: `Timetable approved: ${firstClass.title}`, body: `The timetable was reviewed and adjusted. Classes run ${formatTimetableDate(startDate)} to ${formatTimetableDate(endDate)}; exam ${formatTimetableDate(examDate)} at ${examTime} EAT; report back for the next level seven days after the exam at ${reportBackTime} EAT. View the student timetable for the full schedule.`, audience: "class", classId: firstClass.classId }); }
     catch (error) { console.error("Adjusted timetable was published, but class notifications failed", error); }
     for (const path of ["/student", "/student/timetable", "/teacher", "/teacher/timetable", "/admin", "/admin/timetable", "/hoc", "/hoc/timetable"]) revalidatePath(path);
     return NextResponse.json({ ok: true, status: "published", adjusted: true });
@@ -166,7 +167,7 @@ export async function PATCH(request: Request) {
     await tx.insert(auditLogs).values({ actorId: reviewer.id, action: input.decision === "approve" ? "approve_class_timetable" : "reject_class_timetable", entityType: input.scheduleGroupId ? "timetable_series" : "timetable_session", entityId: input.scheduleGroupId ?? pendingRows[0].id, after: { status, entries: pendingRows.length, note: input.note ?? null } });
   });
   if (input.decision === "approve") {
-    try { await notifySchoolAudience({ title: `Class timetable approved: ${firstClass.title}`, body: `${pendingRows.length} timetable entries are now published for your class. Classes run from ${firstClass.scheduleStartDate ?? firstClass.startsAt.toLocaleDateString("en-UG", { timeZone: "Africa/Kampala" })} to ${firstClass.scheduleEndDate ?? "the scheduled date"}. View the student timetable for class, exam, and next-level report-back dates.`, audience: "class", classId: firstClass.classId }); }
+    try { await notifySchoolAudience({ title: `Class timetable approved: ${firstClass.title}`, body: `${pendingRows.length} timetable entries are now published for your class. Classes run from ${firstClass.scheduleStartDate ? formatTimetableDate(firstClass.scheduleStartDate) : formatTimetableDate(firstClass.startsAt)} to ${firstClass.scheduleEndDate ? formatTimetableDate(firstClass.scheduleEndDate) : formatTimetableDate(firstClass.startsAt)}. View the student timetable for class, exam, and next-level report-back dates.`, audience: "class", classId: firstClass.classId }); }
     catch (error) { console.error("Timetable published, but class notification failed", error); }
   } else if (firstClass.teacherId) {
     try { await notifyOne(firstClass.teacherId, "Class timetable was not approved", `“${firstClass.title}” was declined.${input.note ? ` Reviewer note: ${input.note}` : " Please contact the academic office."}`); }

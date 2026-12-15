@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { isSupportedMeetingUrl } from "@/lib/meeting-links";
 import { addCalendarDays, createTimetableEvents, parseTimetableDate } from "@/lib/class-timetable";
 import { notifySchoolAudience } from "@/lib/notification-delivery";
+import { formatTimetableDate, formatTimetableDateTime } from "@/lib/timetable-date-format";
 
 const schema = z.object({
   title: z.string().trim().min(1).max(160),
@@ -95,7 +96,7 @@ export async function POST(request: Request) {
     .filter((existing) => event.startsAt < existing.endsAt && event.endsAt > existing.startsAt)
     .map((existing) => ({ event, existing })))[0];
   if (collision) {
-    const when = new Intl.DateTimeFormat("en-UG", { timeZone: "Africa/Kampala", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(collision.event.startsAt);
+    const when = formatTimetableDateTime(collision.event.startsAt);
     const teacherName = collision.existing.teacherName || "The assigned teacher";
     const otherClass = collision.existing.className || "another class";
     const error = collision.existing.teacherId === teacher.id && collision.existing.classId !== schoolClass.id
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
   }
   let notifiedCount = 0;
   if (status === "published") try {
-    notifiedCount = await notifySchoolAudience({ title: `Class timetable: ${input.title}`, body: `${input.title} runs for ${input.startDate} through ${input.endDate}, ${input.repeatDays.length === 5 ? "Monday to Friday" : "on the selected weekdays"}, for two hours each day. Exam: ${input.examDate} at ${input.examTime}. Report back for the next level: 7 days after the exam at ${input.reportBackTime}. Approved holidays are excluded from teaching days.`, audience: "class", classId: schoolClass.id, excludeUserId: user.id });
+    notifiedCount = await notifySchoolAudience({ title: `Class timetable: ${input.title}`, body: `${input.title} runs from ${formatTimetableDate(input.startDate)} through ${formatTimetableDate(input.endDate)}, ${input.repeatDays.length === 5 ? "Monday to Friday" : "on the selected weekdays"}, for two hours each day. Exam: ${formatTimetableDateTime(exam)} EAT. Report back for the next level: ${formatTimetableDateTime(reportBack)} EAT. Approved holidays are excluded from teaching days.`, audience: "class", classId: schoolClass.id, excludeUserId: user.id });
   } catch (error) { console.error("Timetable was published, but class notifications failed", error); }
   return NextResponse.json({ ok: true, scheduleGroupId, publicationStatus: status, message: status === "pending" ? "Level timetable submitted. Admin or Head of Academics must approve or adjust it before the class can see it." : "Level timetable published to the assigned class and teacher. Approved holidays are excluded; the public website timetable is separate.", createdCount: inserted.length, holidayDatesSkipped: holidayDates.size, notifiedCount }, { status: 201 });
 }

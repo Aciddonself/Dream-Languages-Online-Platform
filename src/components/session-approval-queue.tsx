@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatTimetableDate, formatTimetableDateTime } from "@/lib/timetable-date-format";
 type Schedule = {
   proposalId: string; scheduleGroupId: string | null; legacySessionId: string;
   title: string; startsAt: string; endsAt: string; classId: string | null; className: string | null;
@@ -56,10 +57,10 @@ export function SessionApprovalQueue() {
     {notice && <p role="status" className="rounded-xl bg-emerald-500/10 p-3 text-sm">{notice}</p>}{error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm">{error}</p>}
     {busy ? <p className="p-4">Loading timetable requests…</p> : schedules.length ? schedules.map((schedule) => <article key={schedule.proposalId} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
       <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><h2 className="font-semibold">{schedule.title}</h2><p className="text-sm opacity-70">{schedule.className ?? "Class unavailable"} · {schedule.teacherName ?? schedule.teacherEmail ?? "Teacher"}</p>
-        <p className="mt-1 text-sm">{schedule.scheduleStartDate && schedule.scheduleEndDate ? `${schedule.scheduleStartDate} to ${schedule.scheduleEndDate}` : new Date(schedule.startsAt).toLocaleString("en-UG", { timeZone: "Africa/Kampala" })} · {schedule.sessionCount} two-hour teaching sessions</p>
+        <p className="mt-1 text-sm">{schedule.scheduleStartDate && schedule.scheduleEndDate ? `${formatTimetableDate(schedule.scheduleStartDate)} to ${formatTimetableDate(schedule.scheduleEndDate)}` : formatTimetableDateTime(schedule.startsAt)} · {schedule.sessionCount} two-hour teaching sessions</p>
         {schedule.repeatDays?.length > 0 && <p className="text-sm">{schedule.repeatDays.map((day) => weekdays.find(([value]) => value === day)?.[1]).filter(Boolean).join(", ")}</p>}
-        {schedule.exam && <p className="text-sm font-medium">Exam: {new Date(schedule.exam.startsAt).toLocaleString("en-UG", { timeZone: "Africa/Kampala" })}</p>}
-        {schedule.reportBack && <p className="text-sm font-medium">Report back for next level: {new Date(schedule.reportBack.startsAt).toLocaleString("en-UG", { timeZone: "Africa/Kampala" })}</p>}
+        {schedule.exam && <p className="text-sm font-medium">Exam: {formatTimetableDateTime(schedule.exam.startsAt)} EAT</p>}
+        {schedule.reportBack && <p className="text-sm font-medium">Report back for next level: {formatTimetableDateTime(schedule.reportBack.startsAt)} EAT</p>}
         <p className="text-xs opacity-70">{schedule.deliveryMode === "online" ? "Online" : "Physical"}{schedule.room ? ` · ${schedule.room}` : ""}</p>{schedule.meetUrl && <a className="text-sm underline" href={schedule.meetUrl} target="_blank" rel="noreferrer">Open meeting link</a>}</div>
         <div className="flex flex-wrap gap-2"><button className="btn-glass px-4 py-2 text-sm font-semibold" disabled={pending === schedule.proposalId} onClick={() => void decide(schedule, "approve")}>Approve and publish</button><button className="btn-glass px-4 py-2 text-sm font-semibold" disabled={pending === schedule.proposalId || !schedule.scheduleGroupId} onClick={() => { setDays(schedule.repeatDays?.length ? schedule.repeatDays : [1, 2, 3, 4, 5]); setEditing(editing === schedule.proposalId ? "" : schedule.proposalId); }}>Adjust timetable</button><button className="btn-glass px-4 py-2 text-sm font-semibold" disabled={pending === schedule.proposalId} onClick={() => void decide(schedule, "reject")}>Decline</button></div>
       </div>

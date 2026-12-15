@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { formatTimetableDateTime } from "@/lib/timetable-date-format";
 
 export type WebsiteTimetableEntry = {
   id: string;
@@ -107,7 +108,7 @@ export function WebsiteTimetableManagement({ entries }: { entries: WebsiteTimeta
     <div className="rounded-xl border border-[var(--border)] p-4"><h3 className="mb-3 font-semibold">Add a public timetable entry</h3>{editor()}</div>
     {entries.length ? entries.map((entry) => <article key={entry.id} className="rounded-xl border border-[var(--border)] p-4">
       {editing === entry.id ? editor(entry) : <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0"><h3 className="font-semibold">{entry.title}</h3><p className="text-sm opacity-70">{new Date(entry.startsAt).toLocaleString("en-UG", { timeZone: timezone })} – {new Date(entry.endsAt).toLocaleString("en-UG", { timeZone: timezone })} EAT{entry.location ? ` · ${entry.location}` : ""} · {entry.deliveryMode === "online" ? "Online" : "In person"}</p>{entry.description && <p className="mt-1 whitespace-pre-wrap text-sm">{entry.description}</p>}<span className="mt-2 inline-flex rounded-full border border-[var(--border)] px-2 py-1 text-xs font-semibold">{entry.status}</span></div>
+        <div className="min-w-0"><h3 className="font-semibold">{entry.title}</h3><p className="text-sm opacity-70">{formatTimetableDateTime(entry.startsAt)} – {formatTimetableDateTime(entry.endsAt)} EAT{entry.location ? ` · ${entry.location}` : ""} · {entry.deliveryMode === "online" ? "Online" : "In person"}</p>{entry.description && <p className="mt-1 whitespace-pre-wrap text-sm">{entry.description}</p>}<span className="mt-2 inline-flex rounded-full border border-[var(--border)] px-2 py-1 text-xs font-semibold">{entry.status}</span></div>
         <div className="flex gap-2"><button type="button" className="btn-glass rounded-xl px-3 py-2 text-sm font-semibold" onClick={() => setEditing(entry.id)}>Edit</button><button type="button" disabled={busy === entry.id} className="btn-glass rounded-xl border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-700" onClick={() => void remove(entry)}>{busy === entry.id ? "Deleting…" : "Delete"}</button></div>
       </div>}
     </article>) : <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm opacity-70">No website timetable entries yet.</p>}

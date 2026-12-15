@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { isSupportedMeetingUrl } from "@/lib/meeting-links";
 import { revalidatePath } from "next/cache";
 import { notifySchoolAudience } from "@/lib/notification-delivery";
+import { formatTimetableDateTime } from "@/lib/timetable-date-format";
 
 export const dynamic = "force-dynamic";
 const schema = z.object({
@@ -61,7 +62,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ se
     or(eq(timetableSessions.publicationStatus, "published"), eq(timetableSessions.publicationStatus, "pending")),
   )).limit(1);
   if (conflict) {
-    const when = new Intl.DateTimeFormat("en-UG", { timeZone: "Africa/Kampala", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(conflict.startsAt);
+    const when = formatTimetableDateTime(conflict.startsAt);
     return NextResponse.json({ error: `${conflict.teacherName || "This teacher"} already has ${conflict.className || "another class"} scheduled at that time (${when} EAT). Choose a different slot or teacher.` }, { status: 409 });
   }
 
@@ -75,7 +76,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ se
     before: { title: existing.title, classId: existing.classId, startsAt: existing.startsAt, endsAt: existing.endsAt, deliveryMode: existing.deliveryMode, meetUrl: existing.meetUrl, publicationStatus: existing.publicationStatus },
     after: { title: input.title, classId: schoolClass.id, teacherId: teacher.id, startsAt: input.startsAt, endsAt: input.endsAt, deliveryMode: input.deliveryMode, meetUrl: input.deliveryMode === "online" ? input.meetUrl || null : null, publicationStatus: input.publicationStatus } });
   if (input.publicationStatus === "published" && schoolClass.id) {
-    try { await notifySchoolAudience({ title: `Timetable updated: ${input.title}`, body: `Your class schedule has been updated for ${input.startsAt.toLocaleString("en-UG", { timeZone: "Africa/Kampala" })}.`, audience: "class", classId: schoolClass.id }); }
+    try { await notifySchoolAudience({ title: `Timetable updated: ${input.title}`, body: `Your class schedule has been updated for ${formatTimetableDateTime(input.startsAt)} EAT.`, audience: "class", classId: schoolClass.id }); }
     catch (error) { console.error("Timetable was updated, but notification delivery failed", error); }
   }
   revalidatePath("/student/timetable"); revalidatePath("/teacher/timetable"); revalidatePath("/hoc/timetable"); revalidatePath("/admin/timetable");
