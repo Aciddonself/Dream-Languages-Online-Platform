@@ -978,6 +978,7 @@ select:disabled, input:disabled, textarea:disabled { opacity: .6; }
   .portal-search-trigger > span, .portal-search-trigger kbd { display: none; }
 }
 @media (max-width: 767px) {
+  body.portal-mobile-navigation-open .father-dla-widget { display: none !important; }
   .portal-sidebar { z-index: 55; width: min(285px, calc(100vw - 48px)); transform: translateX(-105%); }
   .portal-sidebar.is-open { transform: translateX(0); }
   .portal-shell.is-collapsed .portal-sidebar { width: min(285px, calc(100vw - 48px)); padding: 23px 16px 15px; }

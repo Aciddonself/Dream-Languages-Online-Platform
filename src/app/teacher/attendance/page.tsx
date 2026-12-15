@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { AttendanceSessionPanel } from "@/components/attendance-session-panel";
 import { AttendanceTrendChart } from "@/components/attendance-trend-chart";
 import { PortalShell } from "@/components/portal-shell";
@@ -49,7 +49,7 @@ export default async function TeacherAttendancePage({ searchParams }: { searchPa
     .leftJoin(departments, eq(classes.departmentId, departments.id))
     .where(and(
       gte(timetableSessions.endsAt, since),
-      or(isNull(classes.deletedAt), isNull(timetableSessions.classId)),
+      isNotNull(timetableSessions.classId), isNull(classes.deletedAt),
       sessionFilter,
       departmentId === "unassigned" ? isNull(classes.departmentId) : departmentId ? eq(classes.departmentId, departmentId) : undefined,
     ))

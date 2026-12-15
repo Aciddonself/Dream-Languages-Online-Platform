@@ -5,7 +5,7 @@ import { AdminSessionCreate } from "@/components/admin-session-create";
 import Link from "next/link";
 import { db } from "@/db";
 import { classes, enrolments, exams, timetableSessions } from "@/db/schema";
-import { and, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { formatSchoolDateTime } from "@/lib/school-time";
 import { WeeklyClassTimetable, type WeeklyClass } from "@/components/weekly-class-timetable";
 
@@ -36,7 +36,7 @@ export default async function TeacherDashboard() {
       room: timetableSessions.room, meetUrl: timetableSessions.meetUrl, deliveryMode: timetableSessions.deliveryMode,
       publicationStatus: timetableSessions.publicationStatus, className: classes.name,
     }).from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id))
-      .where(and(eq(timetableSessions.teacherId, user.id), gt(timetableSessions.startsAt, new Date()), sql`${timetableSessions.startsAt} <= ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}`, inArray(timetableSessions.publicationStatus, ["published", "pending"])))
+      .where(and(eq(timetableSessions.teacherId, user.id), isNotNull(timetableSessions.classId), gt(timetableSessions.startsAt, new Date()), sql`${timetableSessions.startsAt} <= ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}`, inArray(timetableSessions.publicationStatus, ["published", "pending"])))
       .orderBy(timetableSessions.startsAt).limit(100),
   ]);
   return (

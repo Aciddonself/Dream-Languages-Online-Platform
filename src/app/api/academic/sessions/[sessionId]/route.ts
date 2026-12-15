@@ -74,7 +74,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ se
     try { await notifySchoolAudience({ title: `Timetable updated: ${input.title}`, body: `Your class schedule has been updated for ${input.startsAt.toLocaleString("en-UG", { timeZone: "Africa/Kampala" })}.`, audience: "class", classId: schoolClass.id }); }
     catch (error) { console.error("Timetable was updated, but notification delivery failed", error); }
   }
-  revalidatePath("/timetable"); revalidatePath("/student/timetable"); revalidatePath("/teacher/timetable"); revalidatePath("/hoc/timetable"); revalidatePath("/admin/timetable");
+  revalidatePath("/student/timetable"); revalidatePath("/teacher/timetable"); revalidatePath("/hoc/timetable"); revalidatePath("/admin/timetable");
   return NextResponse.json({ ok: true, publicationStatus: input.publicationStatus });
 }
 
@@ -95,6 +95,6 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   await db.insert(auditLogs).values({ actorId: actor.id, action: hasAttendance ? "unpublish_class_timetable" : "delete_class_timetable", entityType: "timetable_session", entityId: session.id,
     before: { title: session.title, classId: session.classId, startsAt: session.startsAt, endsAt: session.endsAt, publicationStatus: session.publicationStatus },
     after: hasAttendance ? { publicationStatus: "unpublished", reason: "Preserved session because attendance records exist" } : null });
-  revalidatePath("/timetable"); revalidatePath("/student/timetable"); revalidatePath("/teacher/timetable"); revalidatePath("/hoc/timetable"); revalidatePath("/admin/timetable");
-  return NextResponse.json({ ok: true, removedFromWebsite: true, preservedForAttendance: Boolean(hasAttendance) });
+  revalidatePath("/student/timetable"); revalidatePath("/teacher/timetable"); revalidatePath("/hoc/timetable"); revalidatePath("/admin/timetable");
+  return NextResponse.json({ ok: true, removedFromClassPortals: true, preservedForAttendance: Boolean(hasAttendance) });
 }

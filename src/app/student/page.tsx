@@ -140,9 +140,7 @@ export default async function StudentDashboard() {
     })
     .from(timetableSessions)
     .where(and(
-      enrollment
-        ? or(eq(timetableSessions.classId, enrollment.classId), isNull(timetableSessions.classId))
-        : isNull(timetableSessions.classId),
+      enrollment ? eq(timetableSessions.classId, enrollment.classId) : sql`false`,
       isNotNull(timetableSessions.liveStartedAt),
       isNull(timetableSessions.liveEndedAt),
       eq(timetableSessions.publicationStatus, "published"),

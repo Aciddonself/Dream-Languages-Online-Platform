@@ -53,6 +53,11 @@ export function PortalShell({
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const [notificationError, setNotificationError] = useState("");
+
+  useEffect(() => {
+    document.body.classList.toggle("portal-mobile-navigation-open", mobileOpen);
+    return () => document.body.classList.remove("portal-mobile-navigation-open");
+  }, [mobileOpen]);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const audioContextRef = useRef<AudioContext | null>(null);
   const soundEnabledRef = useRef(true);

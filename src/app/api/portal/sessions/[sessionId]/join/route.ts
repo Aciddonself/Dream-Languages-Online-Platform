@@ -21,6 +21,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ses
     publicationStatus: timetableSessions.publicationStatus,
   }).from(timetableSessions).where(eq(timetableSessions.id, sessionId)).limit(1);
   if (!session) return NextResponse.json({ error: "Class session not found" }, { status: 404 });
+  if (!session.classId) return NextResponse.json({ error: "This timetable entry is not assigned to a dedicated class." }, { status: 403 });
   if (session.deliveryMode !== "online") return NextResponse.json({ error: "This is a physical class and has no online meeting link." }, { status: 409 });
   let meetUrl: URL;
   try {
@@ -36,19 +37,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ses
     if (session.publicationStatus !== "published") return NextResponse.json({ error: "This class timetable has not been approved yet" }, { status: 403 });
     const financeAccess = await getStudentFinanceAccess(user.id);
     if (!financeAccess.canLearn) return NextResponse.json({ error: "Clear your fees or ask an administrator to record an access exception before joining classes" }, { status: 403 });
-    // If assigned to a specific class, verify enrolment
-    if (session.classId) {
-      const [enrollment] = await db.select({ id: enrolments.id }).from(enrolments)
-        .where(and(eq(enrolments.classId, session.classId), eq(enrolments.studentId, user.id), eq(enrolments.status, "active"))).limit(1);
-      if (!enrollment) {
-        return NextResponse.json({ error: "You are not enrolled in this class" }, { status: 403 });
-      }
+    const [enrollment] = await db.select({ id: enrolments.id }).from(enrolments)
+      .where(and(eq(enrolments.classId, session.classId), eq(enrolments.studentId, user.id), eq(enrolments.status, "active"))).limit(1);
+    if (!enrollment) {
+      return NextResponse.json({ error: "You are not enrolled in this class" }, { status: 403 });
     }
-    // If session.classId is null, it is an open school/department live session; active student can join.
   } else if (user.role === "teacher") {
-    const [schoolClass] = session.classId
-      ? await db.select({ teacherId: classes.teacherId }).from(classes).where(eq(classes.id, session.classId)).limit(1)
-      : [];
+    const [schoolClass] = await db.select({ teacherId: classes.teacherId }).from(classes).where(eq(classes.id, session.classId)).limit(1);
     if (session.teacherId !== user.id && schoolClass?.teacherId !== user.id) {
       return NextResponse.json({ error: "You are not assigned to this class" }, { status: 403 });
     }

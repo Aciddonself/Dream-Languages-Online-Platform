@@ -46,7 +46,7 @@ export default async function HocAttendancePage({ searchParams }: { searchParams
     .leftJoin(departments, eq(classes.departmentId, departments.id))
     .where(and(
       gte(timetableSessions.endsAt, since),
-      or(isNull(classes.deletedAt), isNull(timetableSessions.classId)),
+      isNotNull(timetableSessions.classId), isNull(classes.deletedAt),
       departmentId === "unassigned" ? isNull(classes.departmentId) : departmentId ? eq(classes.departmentId, departmentId) : undefined,
     ))
     .orderBy(timetableSessions.startsAt)
@@ -56,7 +56,7 @@ export default async function HocAttendancePage({ searchParams }: { searchParams
     .select({ id: timetableSessions.id, classId: timetableSessions.classId, startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt })
     .from(timetableSessions)
     .leftJoin(classes, eq(timetableSessions.classId, classes.id))
-    .where(and(isNotNull(timetableSessions.liveEndedAt), departmentId === "unassigned" ? isNull(classes.departmentId) : departmentId ? eq(classes.departmentId, departmentId) : undefined));
+    .where(and(isNotNull(timetableSessions.classId), isNotNull(timetableSessions.liveEndedAt), departmentId === "unassigned" ? isNull(classes.departmentId) : departmentId ? eq(classes.departmentId, departmentId) : undefined));
   const classIds: string[] = [...new Set<string>(completed.map((session: { classId: string | null }) => session.classId).filter((id: string | null): id is string => Boolean(id)))];
   const enrolledRows = classIds.length
     ? await db.select({ classId: enrolments.classId, studentId: enrolments.studentId }).from(enrolments)

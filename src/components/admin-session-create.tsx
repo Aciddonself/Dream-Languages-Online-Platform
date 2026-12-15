@@ -41,7 +41,6 @@ export function AdminSessionCreate({
   const [room, setRoom] = useState("");
   const [recurring, setRecurring] = useState(false);
   const [recurrenceCount, setRecurrenceCount] = useState(8);
-  const [publishToWebsite, setPublishToWebsite] = useState(true);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -89,9 +88,7 @@ export function AdminSessionCreate({
       setError("Choose a class date, start time, and duration.");
       return;
     }
-    if (!classRequired && !window.confirm(publishToWebsite
-      ? "Publish this timetable on the public website and to students enrolled in the selected class? The assigned teacher will see it in their portal."
-      : "Save this timetable hidden from the public website and student portals? You can publish it later.")) return;
+    if (!classRequired && !window.confirm("Publish this timetable only to the selected class and its assigned teacher? It will not appear on the public website.")) return;
     if (classRequired && !window.confirm("Submit this timetable to the administrator or Head of Academics for approval? Students see it only after approval.")) return;
     setSubmitting(true);
 
@@ -109,7 +106,6 @@ export function AdminSessionCreate({
           deliveryMode,
           recurring,
           recurrenceCount,
-          publishToWebsite,
         }),
       });
 
@@ -272,10 +268,7 @@ export function AdminSessionCreate({
         <p className="text-xs opacity-65">Choose any start from 8:00 a.m. to 7:30 p.m. in 15-minute steps. It ends at {endTimeLabel}. Times are East Africa Time; classes must finish by 8:00 p.m.</p>
       </div>
 
-      {!classRequired && <label className="md:col-span-2 flex items-center gap-3 rounded-xl border border-white/15 p-3 text-sm font-semibold">
-        <input type="checkbox" checked={publishToWebsite} onChange={(event) => setPublishToWebsite(event.target.checked)} />
-        Publish this timetable on the public website and to students enrolled in its class
-      </label>}
+      {!classRequired && <p className="md:col-span-2 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 text-sm">This schedule is for the selected class and its assigned teacher only. Public website timetable entries are managed separately in Website CMS.</p>}
 
       {/* Recurring Checkbox */}
       <div className="md:col-span-2 flex items-center gap-2 text-sm">
@@ -314,7 +307,7 @@ export function AdminSessionCreate({
           disabled={submitting || (classRequired && classes.length === 0)}
           className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-lg hover:shadow-indigo-500/25"
         >
-          {submitting ? "Saving timetable…" : classRequired ? "Submit timetable for approval" : publishToWebsite ? "Publish class timetable" : "Save timetable as hidden"}
+          {submitting ? "Saving timetable…" : classRequired ? "Submit timetable for approval" : "Publish to assigned class"}
         </GlassButton>
       </div>
 

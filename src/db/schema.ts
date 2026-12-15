@@ -12,9 +12,10 @@ import {
   pgEnum,
   uniqueIndex,
   index,
+  check,
   foreignKey,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 // ---------- Enums ----------
 export const roleEnum = pgEnum("role", [
@@ -649,6 +650,28 @@ export const cmsPages = pgTable("cms_pages", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+/** Public timetable content managed separately from class-specific academic sessions. */
+export const websiteTimetableEntries = pgTable("website_timetable_entries", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").notNull(),
+  description: text("description"),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  location: text("location"),
+  deliveryMode: varchar("delivery_mode", { length: 16 }).default("physical").notNull(),
+  status: varchar("status", { length: 16 }).default("draft").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("website_timetable_status_starts_idx").on(t.status, t.startsAt),
+  check("website_timetable_entries_times_check", sql`${t.endsAt} > ${t.startsAt}`),
+  check("website_timetable_entries_delivery_mode_check", sql`${t.deliveryMode} in ('physical', 'online')`),
+  check("website_timetable_entries_status_check", sql`${t.status} in ('draft', 'published', 'unpublished', 'archived')`),
+]);
 
 /** Current public image for each CMS-managed image slot; original uploads stay in Storage as versioned assets. */
 export const siteImages = pgTable("site_images", {

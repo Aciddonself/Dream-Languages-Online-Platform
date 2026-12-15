@@ -106,7 +106,7 @@ export function FatherDla() {
   const providerLabel = agentStatus?.configured === false ? "Not configured" : "AI powered";
 
   return (
-    <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] right-3 z-[50] max-w-[calc(100vw-1.5rem)] sm:bottom-5 sm:right-5 sm:z-[80]">
+    <div className="father-dla-widget fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] right-3 z-[50] max-w-[calc(100vw-1.5rem)] sm:bottom-5 sm:right-5 sm:z-[80]">
       {open && (
         <section
           aria-label="Father-DLA learning assistant"

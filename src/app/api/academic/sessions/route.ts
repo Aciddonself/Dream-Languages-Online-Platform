@@ -19,7 +19,6 @@ const schema = z.object({
   meetUrl: z.string().trim().url().optional().or(z.literal("")),
   recurring: z.boolean().default(false),
   recurrenceCount: z.coerce.number().int().min(2).max(52).default(8),
-  publishToWebsite: z.boolean().default(true),
 }).refine((data) => data.endsAt > data.startsAt, {
   message: "Session end must be after its start",
   path: ["endsAt"],
@@ -55,7 +54,7 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const { title, classId, departmentId, teacherId, startsAt, endsAt, room, deliveryMode, recurring, recurrenceCount, publishToWebsite } = parsed.data;
+  const { title, classId, departmentId, teacherId, startsAt, endsAt, room, deliveryMode, recurring, recurrenceCount } = parsed.data;
   const meetUrl = deliveryMode === "online" ? parsed.data.meetUrl || "" : "";
   if (startsAt <= new Date()) {
     return NextResponse.json({ error: "Choose a future start time for the class" }, { status: 400 });
@@ -153,14 +152,14 @@ export async function POST(request: Request) {
       deliveryMode,
       meetUrl: meetUrl || null,
       recurring,
-      publicationStatus: user.role === "teacher" ? "pending" : publishToWebsite ? "published" : "unpublished",
+      publicationStatus: user.role === "teacher" ? "pending" : "published",
       approvedBy: user.role === "teacher" ? null : user.id,
       approvedAt: user.role === "teacher" ? null : new Date(),
     })))
     .returning({ id: timetableSessions.id, title: timetableSessions.title, meetUrl: timetableSessions.meetUrl });
 
   let notifiedCount = 0;
-  if (user.role !== "teacher" && publishToWebsite) try {
+  if (user.role !== "teacher") try {
     const startLabel = startsAt.toLocaleString("en-UG", { timeZone: "Africa/Kampala" });
     notifiedCount = await notifySchoolAudience({
       title: `Class timetable: ${title}`,
@@ -175,5 +174,5 @@ export async function POST(request: Request) {
   if (user.role === "teacher") {
     await db.insert(auditLogs).values({ actorId: user.id, action: "submit_class_timetable_for_approval", entityType: "timetable_session", entityId: sessions[0].id, after: { classId: classId || null, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), occurrences: sessions.length } });
   }
-  return NextResponse.json({ ok: true, publicationStatus: user.role === "teacher" ? "pending" : publishToWebsite ? "published" : "unpublished", message: user.role === "teacher" ? "Timetable submitted. It will appear to your assigned students after an administrator or Head of Academics approves it." : publishToWebsite ? "Class timetable published to its assigned class." : "Timetable saved as hidden. Publish it later from the admin timetable.", session: sessions[0], sessions, createdCount: sessions.length, notifiedCount }, { status: 201 });
+  return NextResponse.json({ ok: true, publicationStatus: user.role === "teacher" ? "pending" : "published", message: user.role === "teacher" ? "Timetable submitted. It will appear only to your assigned class after an administrator or Head of Academics approves it." : "Class timetable published to its assigned class and teacher portal. It is not shown on the public website.", session: sessions[0], sessions, createdCount: sessions.length, notifiedCount }, { status: 201 });
 }

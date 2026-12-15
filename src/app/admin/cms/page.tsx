@@ -2,7 +2,7 @@ import { requireRole } from "@/lib/rbac";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard } from "@/components/ui/glass";
 import { db } from "@/db";
-import { cmsPages, newsPosts, partners, teacherRatings, testimonials, users } from "@/db/schema";
+import { cmsPages, newsPosts, partners, teacherRatings, testimonials, users, websiteTimetableEntries } from "@/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { PartnerAdd, PartnerRemove, TeacherRatingDecision } from "@/components/content-controls";
 import { AdminCmsPageCreate, AdminCmsPageEditor, AdminNewsCreate, AdminNewsEditor, AdminReviewDecision } from "@/components/admin-cms-controls";
@@ -13,16 +13,18 @@ import { getSocialLinks } from "@/lib/social-links";
 import { CmsMediaLibrary } from "@/components/cms-media-library";
 import { SITE_IMAGE_SLOTS } from "@/lib/site-image-slots";
 import { AdminShopControl } from "@/components/admin-shop-control";
+import { WebsiteTimetableManagement, type WebsiteTimetableEntry } from "@/components/website-timetable-management";
 
 const nav = [{ href: "/admin", label: "Dashboard", icon: "🏠" }, { href: "/admin/recordings", label: "Class recordings", icon: "🎬" }, { href: "/admin/cms", label: "CMS", icon: "📝" }, { href: "/admin/sms", label: "Bulk SMS", icon: "✉️" }];
 
 export default async function AdminCms() {
-  await requireRole(["super_admin"]);
-  const [pages, posts, reviews, socialLinks] = await Promise.all([
+  await requireRole(["super_admin", "admin"]);
+  const [pages, posts, reviews, socialLinks, websiteEntries] = await Promise.all([
     db.select().from(cmsPages).orderBy(desc(cmsPages.updatedAt)).limit(50),
     db.select().from(newsPosts).orderBy(desc(newsPosts.createdAt)).limit(50),
     db.select().from(testimonials).orderBy(desc(testimonials.createdAt)).limit(100),
     getSocialLinks(),
+    db.select().from(websiteTimetableEntries).orderBy(desc(websiteTimetableEntries.startsAt)).limit(100),
   ]);
   const [schoolClasses, languages] = await Promise.all([
     db.select({ id: classes.id, name: classes.name }).from(classes).where(isNull(classes.deletedAt)).orderBy(classes.name),
@@ -42,6 +44,11 @@ export default async function AdminCms() {
       <h1 className="display-font text-2xl font-bold mb-4">Website CMS</h1>
       <p className="mb-5 text-sm opacity-70">Review published and draft website content. Updates appear on the public site when content is published.</p>
       <div className="grid gap-4 lg:grid-cols-2">
+        <GlassCard className="p-5 lg:col-span-2" strong>
+          <h2 className="font-semibold mb-2">Public website timetable ({websiteEntries.length})</h2>
+          <p className="mb-4 text-sm opacity-70">Manage public website timetable entries here. Student and teacher class timetables are managed separately under Academic Timetable and are visible only to their assigned classes.</p>
+          <WebsiteTimetableManagement entries={websiteEntries.map((entry): WebsiteTimetableEntry => ({ ...entry, startsAt: entry.startsAt.toISOString(), endsAt: entry.endsAt.toISOString(), description: entry.description ?? null, location: entry.location ?? null }))} />
+        </GlassCard>
         <GlassCard className="p-5" strong>
           <h2 className="font-semibold mb-3">Create a website update</h2>
           <AdminNewsCreate />

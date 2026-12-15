@@ -64,7 +64,7 @@ export default async function HocLiveClassesPage() {
       .leftJoin(departments, eq(classes.departmentId, departments.id))
       .leftJoin(users, eq(timetableSessions.teacherId, users.id))
       // eslint-disable-next-line react-hooks/purity
-      .where(and(gt(timetableSessions.endsAt, new Date(Date.now() - 24 * 60 * 60 * 1000)), eq(timetableSessions.deliveryMode, "online"), isNotNull(timetableSessions.meetUrl)))
+      .where(and(isNotNull(timetableSessions.classId), gt(timetableSessions.endsAt, new Date(Date.now() - 24 * 60 * 60 * 1000)), eq(timetableSessions.deliveryMode, "online"), isNotNull(timetableSessions.meetUrl)))
       .orderBy(asc(timetableSessions.startsAt))
       .limit(100),
   ]);

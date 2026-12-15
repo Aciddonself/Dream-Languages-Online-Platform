@@ -37,8 +37,8 @@ export function TimetableManagement({ sessions, classes }: { sessions: ManagedSe
     const className = classes.find((item) => item.id === classId)?.name ?? "selected class";
     const publicationStatus = String(form.get("publicationStatus")) as "published" | "unpublished";
     const message = publicationStatus === "published"
-      ? `Update and publish this schedule to the public website and ${className}'s student and teacher portals?`
-      : `Remove this schedule from the public website and ${className}'s student and teacher portals?`;
+      ? `Publish this schedule to ${className}'s student and teacher portals only? It will not be visible on the public website.`
+      : `Hide this schedule from ${className}'s student and teacher portals?`;
     if (!window.confirm(message)) return;
     setBusy(session.id); setError(""); setNotice("");
     try {
@@ -50,20 +50,20 @@ export function TimetableManagement({ sessions, classes }: { sessions: ManagedSe
       }) });
       const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error ?? "Could not update timetable.");
-      setNotice(publicationStatus === "published" ? "Timetable updated and published." : "Timetable hidden from the public timetable and student portal.");
+      setNotice(publicationStatus === "published" ? "Class timetable published to its assigned class." : "Class timetable hidden from the assigned class portals.");
       setEditing(""); router.refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update timetable."); }
     finally { setBusy(""); }
   }
 
   async function remove(session: ManagedSession) {
-    if (!window.confirm(`Remove “${session.title}” from the public timetable and all student and teacher portals? If it has attendance records, it will be hidden and retained for audit.`)) return;
+    if (!window.confirm(`Remove “${session.title}” from its assigned student and teacher portals? If it has attendance records, it will be hidden and retained for audit.`)) return;
     setBusy(session.id); setError(""); setNotice("");
     try {
       const response = await fetch(`/api/academic/sessions/${session.id}`, { method: "DELETE" });
       const data = await response.json() as { error?: string; preservedForAttendance?: boolean };
       if (!response.ok) throw new Error(data.error ?? "Could not remove timetable.");
-      setNotice(data.preservedForAttendance ? "Removed from website and portals. The record remains archived for attendance history." : "Timetable deleted from the website and portals.");
+      setNotice(data.preservedForAttendance ? "Removed from assigned class portals. The record remains archived for attendance history." : "Class timetable deleted from the assigned portals.");
       router.refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete timetable."); }
     finally { setBusy(""); }
@@ -85,11 +85,11 @@ export function TimetableManagement({ sessions, classes }: { sessions: ManagedSe
           <label className="grid gap-1 text-sm font-semibold">Duration<select className="glass rounded-xl px-3 py-2" name="durationMinutes" defaultValue={duration}>{[60, 90, 120, 150, 180, 240].map((value) => <option key={value} value={value}>{value / 60} {value === 60 ? "hour" : "hours"}</option>)}</select></label>
           <label className="grid gap-1 text-sm font-semibold">Class format<select className="glass rounded-xl px-3 py-2" name="deliveryMode" defaultValue={session.deliveryMode}><option value="physical">Physical</option><option value="online">Online</option></select></label>
           <label className="grid gap-1 text-sm font-semibold">Room or location<input className="glass rounded-xl px-3 py-2" name="room" defaultValue={session.room ?? ""} maxLength={160} /></label>
-          <label className="grid gap-1 text-sm font-semibold">Publication<select className="glass rounded-xl px-3 py-2" name="publicationStatus" defaultValue={session.publicationStatus === "published" ? "published" : "unpublished"}><option value="published">Publish to website and class portals</option><option value="unpublished">Keep hidden from website and portals</option></select></label>
+          <label className="grid gap-1 text-sm font-semibold">Class portal visibility<select className="glass rounded-xl px-3 py-2" name="publicationStatus" defaultValue={session.publicationStatus === "published" ? "published" : "unpublished"}><option value="published">Visible to assigned class</option><option value="unpublished">Hidden from assigned class</option></select></label>
           <div className="flex items-end gap-2"><button className="btn-glass rounded-xl px-4 py-2 font-semibold" disabled={busy === session.id}>{busy === session.id ? "Saving…" : "Save timetable"}</button><button className="btn-glass rounded-xl px-4 py-2" type="button" onClick={() => setEditing("")}>Cancel</button></div>
         </form> : <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0"><h3 className="font-semibold">{session.title}</h3><p className="text-sm opacity-70">{session.className ?? "Class missing"} · {session.teacherName ?? "Teacher missing"} · {new Date(session.startsAt).toLocaleString("en-UG", { timeZone: timezone })} to {new Date(session.endsAt).toLocaleTimeString("en-UG", { timeZone: timezone, hour: "2-digit", minute: "2-digit" })} EAT</p><p className="mt-1 text-xs font-semibold">{session.deliveryMode === "online" ? "Online class" : "Physical class"}{session.room ? ` · ${session.room}` : ""}{session.deliveryMode === "online" && session.meetUrl ? " · Google Meet added" : session.deliveryMode === "online" ? " · Meet link not added yet" : ""}</p><p className={`mt-1 text-xs font-bold ${session.publicationStatus === "published" ? "text-emerald-700" : "text-amber-700"}`}>{session.publicationStatus === "published" ? "Published on website and class portal" : `Hidden · ${session.publicationStatus}`}{ended ? " · ended" : ""}</p></div>
-          <div className="flex gap-2"><button type="button" disabled={busy === session.id || ended} title={ended ? "Past sessions are read only" : "Edit class, time, duration, link or publication"} className="btn-glass rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-40" onClick={() => { setError(""); setEditing(session.id); }}>Edit</button><button type="button" disabled={busy === session.id} className="btn-glass rounded-xl border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-40" onClick={() => void remove(session)}>{busy === session.id ? "Working…" : "Delete from website"}</button></div>
+          <div className="min-w-0"><h3 className="font-semibold">{session.title}</h3><p className="text-sm opacity-70">{session.className ?? "Class missing"} · {session.teacherName ?? "Teacher missing"} · {new Date(session.startsAt).toLocaleString("en-UG", { timeZone: timezone })} to {new Date(session.endsAt).toLocaleTimeString("en-UG", { timeZone: timezone, hour: "2-digit", minute: "2-digit" })} EAT</p><p className="mt-1 text-xs font-semibold">{session.deliveryMode === "online" ? "Online class" : "Physical class"}{session.room ? ` · ${session.room}` : ""}{session.deliveryMode === "online" && session.meetUrl ? " · Google Meet added" : session.deliveryMode === "online" ? " · Meet link not added yet" : ""}</p><p className={`mt-1 text-xs font-bold ${session.publicationStatus === "published" ? "text-emerald-700" : "text-amber-700"}`}>{session.publicationStatus === "published" ? "Visible to assigned class portals" : `Hidden · ${session.publicationStatus}`}{ended ? " · ended" : ""}</p></div>
+          <div className="flex gap-2"><button type="button" disabled={busy === session.id || ended} title={ended ? "Past sessions are read only" : "Edit class, time, duration, link or publication"} className="btn-glass rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-40" onClick={() => { setError(""); setEditing(session.id); }}>Edit</button><button type="button" disabled={busy === session.id} className="btn-glass rounded-xl border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-40" onClick={() => void remove(session)}>{busy === session.id ? "Working…" : "Delete from class"}</button></div>
         </div>}
         {!editing && session.deliveryMode === "online" && !session.meetUrl && <TeacherMeetingLink sessionId={session.id} />}
       </article>;

@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { GlassCard, GlassButton, Badge } from "@/components/ui/glass";
 import { db } from "@/db";
-import { classes, departments, levels, timetableSessions } from "@/db/schema";
-import { eq, or, ilike, asc, and, gt, sql } from "drizzle-orm";
+import { classes, departments, levels } from "@/db/schema";
+import { eq, or, ilike, asc } from "drizzle-orm";
 import { DEFAULT_DEPARTMENTS, getPublicDepartments } from "@/lib/public-content";
 
 export const dynamic = "force-dynamic";
@@ -70,9 +70,8 @@ export default async function DepartmentDetailPage({
     }
   }
 
-  // Fetch classes and upcoming live Google Meet sessions in this department
+  // Department pages can describe programmes, but class timetables are private.
   let deptClasses: { id: string; name: string }[] = [];
-  let liveSessions: { id: string; title: string; startsAt: Date; endsAt: Date }[] = [];
 
   try {
     deptClasses = await db
@@ -81,26 +80,6 @@ export default async function DepartmentDetailPage({
       .where(eq(classes.departmentId, department.id))
       .orderBy(asc(classes.name));
 
-    if (deptClasses.length > 0) {
-      const classIds = deptClasses.map((c) => c.id);
-      liveSessions = await db
-        .select({
-          id: timetableSessions.id,
-          title: timetableSessions.title,
-          startsAt: timetableSessions.startsAt,
-          endsAt: timetableSessions.endsAt,
-        })
-        .from(timetableSessions)
-        .where(
-          and(
-            sql`${timetableSessions.classId} IN ${classIds}`,
-            gt(timetableSessions.endsAt, new Date()),
-            eq(timetableSessions.publicationStatus, "published")
-          )
-        )
-        .orderBy(asc(timetableSessions.startsAt))
-        .limit(5);
-    }
   } catch (err) {
     console.warn("Could not query department classes:", err);
   }
@@ -208,25 +187,10 @@ export default async function DepartmentDetailPage({
             <span className="text-xl">🎥</span>
             <h3 className="text-lg font-bold text-white">Live Google Meet Classes</h3>
           </div>
-          {liveSessions.length > 0 ? (
-            <ul className="space-y-2 text-sm">
-              {liveSessions.map((s) => (
-                <li key={s.id} className="p-3 rounded-xl bg-white/5 border border-white/10 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-white">{s.title}</div>
-                    <div className="text-xs opacity-70">
-                      {new Date(s.startsAt).toLocaleDateString()} · {new Date(s.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="text-xs opacity-70 space-y-2">
-              <p>Online live sessions are scheduled regularly by our language instructors via Google Meet.</p>
-              <p>Admitted students can view the full schedule on their private student timetable.</p>
-            </div>
-          )}
+          <div className="text-xs opacity-70 space-y-2">
+            <p>Online live sessions are scheduled regularly by our language instructors via Google Meet.</p>
+            <p>Admitted students can view the full schedule on their private student timetable.</p>
+          </div>
         </GlassCard>
       </section>
 

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, lte, gte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lt, lte, gte, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { enrolments, feeSchedules, notifications, payments, timetableSessions, users } from "@/db/schema";
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
       room: timetableSessions.room,
       deliveryMode: timetableSessions.deliveryMode,
       meetUrl: timetableSessions.meetUrl,
-    }).from(timetableSessions).where(and(gte(timetableSessions.startsAt, windowStart), lte(timetableSessions.startsAt, target), eq(timetableSessions.publicationStatus, "published")));
+    }).from(timetableSessions).where(and(isNotNull(timetableSessions.classId), gte(timetableSessions.startsAt, windowStart), lte(timetableSessions.startsAt, target), eq(timetableSessions.publicationStatus, "published")));
     for (const session of sessions) {
       const recipients = session.classId
         ? await db.select({ id: users.id, email: users.email, name: users.displayName }).from(enrolments)
