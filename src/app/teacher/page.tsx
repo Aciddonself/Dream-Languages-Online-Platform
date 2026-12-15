@@ -44,7 +44,7 @@ export default async function TeacherDashboard() {
       <div className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="display-font text-3xl font-bold">Teacher Dashboard</h1>
-          <p className="text-sm opacity-60">Welcome, {greetingName}. Your classes and tasks are ready.</p>
+          <p className="text-sm opacity-60">Welcome, <span className="portal-greeting-name">{greetingName}</span>. Your classes and tasks are ready.</p>
         </div>
         <a className="btn-glass btn-glass-primary inline-flex w-full items-center justify-center px-4 py-2 sm:w-auto" href="#schedule-class">Schedule a class</a>
       </div>

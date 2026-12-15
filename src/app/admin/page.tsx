@@ -83,7 +83,7 @@ export default async function AdminDashboard() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="display-font text-3xl font-bold">Dashboard</h1>
-          <p className="text-sm opacity-60">Welcome back, {greetingName}. Here&apos;s what&apos;s happening.</p>
+          <p className="text-sm opacity-60">Welcome back, <span className="portal-greeting-name">{greetingName}</span>. Here&apos;s what&apos;s happening.</p>
         </div>
         <div className="flex gap-2">
           <Link className="btn-glass inline-flex items-center px-4 py-2" href="/api/admin/users/export">Export users</Link>

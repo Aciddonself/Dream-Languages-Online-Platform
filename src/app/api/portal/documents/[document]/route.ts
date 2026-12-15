@@ -69,9 +69,20 @@ export async function GET(
       `Application date: ${user.createdAt.toISOString().slice(0, 10)}`,
       "",
       user.role === "student" && ["registered", "active"].includes(user.status)
-        ? "ADMITTED TO DREAM LANGUAGES UGANDA. Welcome to your dedicated language programme."
-        : "This document confirms the registration details recorded by DLA.",
-      "Your confirmed class level and exact first lesson date appear on the student timetable.",
+        ? "ADMISSION CONFIRMED: Dream Languages And Adult Literacy Uganda Limited is pleased to welcome you as a student. Your admission is recorded for the language course and placement shown in this letter."
+        : "APPLICATION RECORD: This document confirms the registration details currently held by DLA. Admission and class placement remain subject to confirmation by the Admissions Office.",
+      "",
+      `Your recorded course placement is ${admissionProfile?.departmentName ?? "awaiting language department confirmation"} at ${admissionProfile?.levelName ?? "a level to be confirmed after placement"}. The intake recorded for your application is ${admissionProfile?.requestedIntake ?? "to be confirmed directly by the Admissions Office"}. Your class timetable will show the approved teaching days, lesson times, and first class date when they are published.`,
+      "",
+      "DLA provides structured language learning through guided lessons, practical communication, class activities, and assessments appropriate to the learner’s course and level. Teachers support students as they develop listening, speaking, reading, writing, grammar, vocabulary, and confidence in using the language.",
+      "",
+      "To make the most of your studies, attend your scheduled lessons, participate respectfully, complete assigned practice and assessments, and contact your teacher or the school when you need academic support. Your progress and any movement to another course level are recorded through the school’s academic review process.",
+      "",
+      "Keep your registration number safe and use it when contacting DLA. Your student portal provides your timetable, learning materials, attendance, fee schedule, notifications, and any results approved for release. Please contact the Admissions Office if your personal or course information needs correction.",
+      "",
+      "We congratulate you on beginning your learning journey and wish you steady progress, confidence, and success throughout your studies at Dream Languages Uganda.",
+      "",
+      "Issued by the DLA Admissions Office · Dream Languages And Adult Literacy Uganda Limited",
     ];
   } else if (document === "registration") {
     title = "DLA Student Registration Form";

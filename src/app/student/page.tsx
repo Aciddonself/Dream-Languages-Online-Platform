@@ -1,10 +1,11 @@
 import { requireRole } from "@/lib/rbac";
 import { PortalShell } from "@/components/portal-shell";
 import { GlassCard, GlassButton, Badge } from "@/components/ui/glass";
-import { formatSchoolDateTime } from "@/lib/school-time";
+import { formatSchoolScheduleDateTime, formatSchoolDate } from "@/lib/school-time";
 import { StudentIdCard } from "@/components/id-card";
 import { ProfilePhotoControl } from "@/components/profile-photo-control";
 import { AttendanceRing } from "@/components/attendance-ring";
+import { AttendanceTrendChart, type AttendanceMonth } from "@/components/attendance-trend-chart";
 import { StudentFeeAccessNotice } from "@/components/student-fee-access-notice";
 import { db } from "@/db";
 import {
@@ -19,7 +20,6 @@ import {
   levels,
   notifications,
   exams,
-  results,
   timetableSessions,
 } from "@/db/schema";
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -34,6 +34,7 @@ const nav = [
   { href: "/student/ai-tutor", label: "AI Tutor", icon: "🎓" },
   { href: "/student/timetable", label: "Timetable", icon: "🗓️" },
   { href: "/student/fees", label: "Fees", icon: "💰" },
+  { href: "/student/documents", label: "Documents", icon: "📑" },
   { href: "/student/attendance", label: "Attendance", icon: "✅" },
   { href: "/student/exams", label: "Exams", icon: "📝" },
   { href: "/student/results", label: "Results", icon: "📊" },
@@ -73,12 +74,10 @@ export default async function StudentDashboard() {
     ...(enrolledLanguageIds.length ? [and(eq(announcements.audience, "language"), inArray(announcements.departmentId, enrolledLanguageIds))] : []),
   ];
 
-  const [attendanceSummary, feeSummary, activeHold, assignmentSummary, announcementRows, completedAttendanceSessions, portalNotifications] = await Promise.all([
+  const [attendanceSummary, feeRows, activeHold, assignmentSummary, announcementRows, completedAttendanceSessions, portalNotifications, upcomingExams] = await Promise.all([
     db.select({ total: count() }).from(attendance).where(eq(attendance.studentId, user.id)),
-    db.select({
-      currency: feeSchedules.currency,
-      balance: sql<number>`coalesce(sum(greatest(${feeSchedules.amount} - ${feeSchedules.paid}, 0)), 0)`,
-    }).from(feeSchedules).where(eq(feeSchedules.studentId, user.id)).groupBy(feeSchedules.currency),
+    db.select({ currency: feeSchedules.currency, amount: feeSchedules.amount, paid: feeSchedules.paid, dueDate: feeSchedules.dueDate })
+      .from(feeSchedules).where(eq(feeSchedules.studentId, user.id)).orderBy(asc(feeSchedules.dueDate)),
     db
       .select({ id: holds.id })
       .from(holds)
@@ -93,13 +92,14 @@ export default async function StudentDashboard() {
     announcementFilters.length
       ? db.select().from(announcements).where(or(...announcementFilters)).orderBy(desc(announcements.publishedAt)).limit(8)
       : Promise.resolve([]),
-    enrollment
+    enrolledClassIds.length
       ? db.select({
           id: timetableSessions.id,
           startsAt: timetableSessions.startsAt,
           endsAt: timetableSessions.endsAt,
+          classId: timetableSessions.classId,
         }).from(timetableSessions).where(and(
-          eq(timetableSessions.classId, enrollment.classId),
+          inArray(timetableSessions.classId, enrolledClassIds),
           isNotNull(timetableSessions.liveEndedAt),
         ))
       : Promise.resolve([]),
@@ -110,6 +110,12 @@ export default async function StudentDashboard() {
       createdAt: notifications.createdAt,
     }).from(notifications).where(eq(notifications.userId, user.id))
       .orderBy(desc(notifications.createdAt)).limit(8),
+    enrolledClassIds.length
+      ? db.select({ id: exams.id, title: exams.title, assessmentType: exams.assessmentType, startsAt: exams.startsAt, endsAt: exams.endsAt, className: classes.name })
+        .from(exams).leftJoin(classes, eq(exams.classId, classes.id))
+        .where(and(inArray(exams.classId, enrolledClassIds), eq(exams.published, true), isNotNull(exams.startsAt), isNotNull(exams.endsAt), gt(exams.endsAt, new Date())))
+        .orderBy(asc(exams.startsAt)).limit(12)
+      : Promise.resolve([]),
   ]);
 
   const completedSessionIds = completedAttendanceSessions.map((session) => session.id);
@@ -126,6 +132,19 @@ export default async function StudentDashboard() {
       ))
     : [];
   const attendanceRate = calculateAttendancePercent(completedAttendanceSessions, attendanceHistory, user.id);
+  const attendanceMonths: AttendanceMonth[] = Array.from({ length: 6 }, (_, index) => {
+    const monthDate = new Date();
+    monthDate.setDate(1);
+    monthDate.setHours(0, 0, 0, 0);
+    monthDate.setMonth(monthDate.getMonth() - (5 - index));
+    const monthSessions = completedAttendanceSessions.filter((session) => session.startsAt.getFullYear() === monthDate.getFullYear() && session.startsAt.getMonth() === monthDate.getMonth());
+    const monthSessionIds = new Set(monthSessions.map((session) => session.id));
+    return {
+      month: new Intl.DateTimeFormat("en-UG", { month: "short", timeZone: "Africa/Kampala" }).format(monthDate),
+      sessions: monthSessions.length,
+      percent: calculateAttendancePercent(monthSessions, attendanceHistory.filter((record) => monthSessionIds.has(record.sessionId ?? "")), user.id),
+    };
+  });
 
   // Check for currently active Live Class (Google Meet in session)
   const [activeLiveSession] = await db
@@ -175,33 +194,26 @@ export default async function StudentDashboard() {
     .orderBy(timetableSessions.startsAt)
     .limit(100);
 
-  const hasFeeBalance = feeSummary.some((item) => Number(item.balance) > 0);
-  const feeBalanceLabel = feeSummary.map((item) => `${item.currency} ${Number(item.balance).toLocaleString()}`).join(" · ") || "No fee schedule";
+  const feeSummary: Array<{ currency: string; amount: number; paid: number; balance: number }> = Array.from(new Set<string>(feeRows.map((fee) => fee.currency))).map((currency) => {
+    const rows = feeRows.filter((fee) => fee.currency === currency);
+    return {
+      currency,
+      amount: rows.reduce((sum, fee) => sum + fee.amount, 0),
+      paid: rows.reduce((sum, fee) => sum + fee.paid, 0),
+      balance: rows.reduce((sum, fee) => sum + Math.max(0, fee.amount - fee.paid), 0),
+    };
+  });
+  const hasFeeBalance = feeSummary.some((item) => item.balance > 0);
+  const feeBalanceLabel = feeSummary.map((item) => `${item.currency} ${item.balance.toLocaleString()}`).join(" · ") || "No fee schedule";
+  const nextFeeDue = feeRows.filter((fee) => fee.amount > fee.paid && fee.dueDate).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
   const registrationNumber = user.registrationNumber ?? "Not assigned";
-  const publishedResults = user.role === "student" ? await db.select({ assessmentType: exams.assessmentType }).from(results)
-    .innerJoin(exams, eq(results.examId, exams.id)).where(and(eq(results.studentId, user.id), eq(results.published, true))) : [];
 
   return (
     <PortalShell title="Student Portal" nav={nav}>
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="display-font text-3xl font-bold">Welcome, {greetingName}</h1>
+          <h1 className="display-font text-3xl font-bold">Welcome, <span className="portal-greeting-name">{greetingName}</span></h1>
           <p className="text-sm opacity-60">Here&apos;s your learning overview.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/student/ai-tutor">
-            <GlassButton className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold">
-              🎓 Ask AI Tutor
-            </GlassButton>
-          </Link>
-          <Link href="/student/library"><GlassButton variant="glass">📚 Open learning library</GlassButton></Link>
-          <Link href="/student/certificates"><GlassButton variant="glass">🏅 My certificates</GlassButton></Link>
-          <Link href="/api/portal/documents/admission"><GlassButton variant="glass">Admission form PDF</GlassButton></Link>
-          <Link href="/api/portal/documents/registration"><GlassButton variant="glass">Print registration form</GlassButton></Link>
-          <a href="/forms/DLA_Student_Registration_Form_2027.docx" download><GlassButton variant="glass">Download original Word form</GlassButton></a>
-          <Link href="/student-rules"><GlassButton variant="glass">Student rules</GlassButton></Link>
-          <Link href="/api/portal/documents/student-rules"><GlassButton variant="glass">Download rules PDF</GlassButton></Link>
-          {publishedResults.length > 0 && <Link href="/api/portal/documents/results"><GlassButton>Test & exam results PDF</GlassButton></Link>}
         </div>
       </div>
       {!financeAccess.canLearn && <div className="mb-6"><StudentFeeAccessNotice hasFeeSchedule={financeAccess.balanceByCurrency.length > 0} balances={financeAccess.balanceByCurrency} /></div>}
@@ -224,7 +236,7 @@ export default async function StudentDashboard() {
               </div>
               <h3 className="text-lg font-bold text-white mt-0.5">{activeLiveSession.title}</h3>
               <p className="text-xs opacity-75">
-                Class is live right now! Click to join your teacher and classmates.
+                Class is live now · Scheduled {formatSchoolScheduleDateTime(activeLiveSession.startsAt)} – {formatSchoolScheduleDateTime(activeLiveSession.endsAt)}. Click to join your teacher and classmates.
               </p>
             </div>
           </div>
@@ -240,27 +252,7 @@ export default async function StudentDashboard() {
         </div>
       )}
 
-      <GlassCard className="mb-6 flex flex-wrap items-center justify-between gap-4 p-5" strong>
-        <div>
-          <div className="mb-3 font-semibold">Student identity card</div>
-          <StudentIdCard
-            name={user.displayName ?? "Student"}
-            registrationNumber={registrationNumber}
-            department={enrollment?.departmentName ?? "Pending placement"}
-            level={enrollment?.levelName ?? "Not assigned"}
-            photoUrl={user.avatarUrl ? `${user.avatarUrl}?v=${user.updatedAt.getTime()}` : undefined}
-            verificationUrl={`${process.env.NEXT_PUBLIC_APP_URL ?? "https://dreamlanguagesug.online"}/verify/student/${user.id}`}
-          />
-        </div>
-        <div className="grid gap-3">
-          <ProfilePhotoControl />
-          {user.avatarStorageKey && user.documentStampedAt ? (
-            <Link href="/api/portal/documents/id" className="btn-glass btn-glass-primary inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold">Download printable student ID</Link>
-          ) : <p className="max-w-sm text-xs text-[var(--warning)]">Upload a passport photo and ask an administrator or the Head of Academics to stamp your ID.</p>}
-        </div>
-      </GlassCard>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         <GlassCard className="p-5">
           <div className="mb-3 text-xs font-semibold uppercase opacity-60">Attendance</div>
           <div className="flex items-center gap-3">
@@ -273,12 +265,16 @@ export default async function StudentDashboard() {
             </div>
           </div>
         </GlassCard>
+        {feeSummary.length ? feeSummary.map((fee) => <GlassCard className="p-5" key={fee.currency}>
+          <div className="text-xs font-semibold opacity-60 uppercase">Fees paid · {fee.currency}</div>
+          <div className="mt-1 text-xl font-bold">{fee.currency} {fee.paid.toLocaleString()}</div>
+          <div className="mt-2 text-xs opacity-70">Balance: {fee.currency} {fee.balance.toLocaleString()}</div>
+        </GlassCard>) : <GlassCard className="p-5"><div className="text-xs font-semibold opacity-60 uppercase">Fees paid</div><div className="mt-2 text-base font-bold">No payment schedule</div></GlassCard>}
         <GlassCard className="p-5">
-          <div className="text-xs font-semibold opacity-60 uppercase">Fee Balance</div>
-          <div className="text-base font-bold mt-1">{feeBalanceLabel}</div>
-          <Badge tone={activeHold.length ? "warning" : "success"} className="mt-2">
-            {activeHold.length ? "ON HOLD" : hasFeeBalance ? "BALANCE DUE" : "CLEAR"}
-          </Badge>
+          <div className="text-xs font-semibold opacity-60 uppercase">Fees due</div>
+          <div className="mt-1 text-base font-bold">{feeBalanceLabel}</div>
+          <div className="mt-2 text-xs opacity-70">{nextFeeDue?.dueDate ? `Payment due ${formatSchoolDate(nextFeeDue.dueDate)}` : hasFeeBalance ? "Due date not set" : "No payment due"}</div>
+          <Badge tone={activeHold.length ? "warning" : "success"} className="mt-2">{activeHold.length ? "ON HOLD" : hasFeeBalance ? "BALANCE DUE" : "CLEAR"}</Badge>
         </GlassCard>
         <GlassCard className="p-5">
           <div className="text-xs font-semibold opacity-60 uppercase">Assignments Due</div>
@@ -290,6 +286,8 @@ export default async function StudentDashboard() {
           <div className="text-xl font-bold text-[var(--brand-accent)] mt-1">{enrollment?.levelName ?? "Not assigned"}</div>
         </GlassCard>
       </div>
+
+      <AttendanceTrendChart title="Attendance over the last six months" months={attendanceMonths} />
 
       <div className="grid md:grid-cols-3 gap-4 mb-6">
         {financeAccess.canLearn ? <GlassCard className="p-5 md:col-span-2">
@@ -304,7 +302,7 @@ export default async function StudentDashboard() {
               <div className="font-semibold">{upcomingSessions[0]?.title ?? enrollment?.className ?? "No class assigned"}</div>
               <div className="text-sm opacity-60">
                 {upcomingSessions[0]
-                  ? `${formatSchoolDateTime(upcomingSessions[0].startsAt)}${upcomingSessions[0].room ? ` · ${upcomingSessions[0].room}` : ""}`
+                  ? `${formatSchoolScheduleDateTime(upcomingSessions[0].startsAt)} – ${formatSchoolScheduleDateTime(upcomingSessions[0].endsAt)}${upcomingSessions[0].room ? ` · ${upcomingSessions[0].room}` : ""}`
                   : "No upcoming session scheduled"}
               </div>
             </div>
@@ -324,7 +322,7 @@ export default async function StudentDashboard() {
             <ul className="space-y-2 text-sm">
               {upcomingSessions.length ? upcomingSessions.map((session) => (
                 <li key={session.id} className="glass flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                  <span>{formatSchoolDateTime(session.startsAt)} · {session.title}</span>
+                  <span>{formatSchoolScheduleDateTime(session.startsAt)} – {formatSchoolScheduleDateTime(session.endsAt)} · {session.title}</span>
                   {session.meetUrl && (
                     <a
                       className="font-semibold text-emerald-400 underline hover:text-emerald-300"
@@ -353,6 +351,19 @@ export default async function StudentDashboard() {
         publicationStatus: "published",
       }))} href="/student/timetable" />
 
+      <GlassCard className="mb-6 mt-4 p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Upcoming exams, tests and assessments</h2>
+          <Link href="/student/exams" className="text-sm font-semibold underline">Open assessments</Link>
+        </div>
+        {upcomingExams.length ? <ul className="space-y-2 text-sm">{upcomingExams.map((assessment) => (
+          <li className="glass flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-3" key={assessment.id}>
+            <div><div className="font-semibold">{assessment.title}</div><div className="text-xs opacity-65">{assessment.className ?? enrollment?.className ?? "Assigned class"} · {assessment.assessmentType.replaceAll("_", " ")}</div></div>
+            <div className="text-right text-xs"><div>Starts {assessment.startsAt ? formatSchoolScheduleDateTime(assessment.startsAt) : "Not scheduled"}</div><div>Ends {assessment.endsAt ? formatSchoolScheduleDateTime(assessment.endsAt) : "Not scheduled"}</div></div>
+          </li>
+        ))}</ul> : <p className="text-sm opacity-65">No upcoming tests or exams have been scheduled for your classes.</p>}
+      </GlassCard>
+
       <GlassCard className="p-6">
         <div className="font-semibold mb-3">Announcements</div>
         <ul className="space-y-2 text-sm">
@@ -376,6 +387,25 @@ export default async function StudentDashboard() {
             </li>
           )) : <li className="glass px-3 py-2 opacity-70">You have no new portal notifications.</li>}
         </ul>
+      </GlassCard>
+
+      <GlassCard className="mt-6 flex flex-wrap items-center justify-between gap-4 p-5" strong>
+        <div className="min-w-0">
+          <div className="mb-3 font-semibold">Student identity card</div>
+          <StudentIdCard
+            name={user.displayName ?? greetingName}
+            registrationNumber={registrationNumber}
+            department={enrollment?.departmentName ?? "Pending placement"}
+            level={enrollment?.levelName ?? "Not assigned"}
+            photoUrl={user.avatarUrl ? `${user.avatarUrl}?v=${user.updatedAt.getTime()}` : undefined}
+          />
+        </div>
+        <div className="grid gap-3">
+          <ProfilePhotoControl />
+          {user.avatarStorageKey && user.documentStampedAt ? (
+            <Link href="/api/portal/documents/id" className="btn-glass btn-glass-primary inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold">Download printable student ID</Link>
+          ) : <p className="max-w-sm text-xs text-[var(--warning)]">Upload a passport photo and ask an administrator or the Head of Academics to stamp your ID.</p>}
+        </div>
       </GlassCard>
     </PortalShell>
   );

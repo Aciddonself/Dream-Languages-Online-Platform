@@ -43,7 +43,7 @@ export type ReportCardData = {
   stamp: ReportCardStamp;
 };
 
-export const REPORT_CARD_TEMPLATE_VERSION = "2026-12-15";
+export const REPORT_CARD_TEMPLATE_VERSION = "2026-12-15-2";
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -249,11 +249,10 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
   ].join("");
   const academicBottom = overallY + 25;
   const sectionsY = Math.max(447, academicBottom + 10);
-  const finalY = sectionsY + 228;
-  const gradingY = finalY + 30;
-  const signatureY = gradingY + 43;
-  const commentLayout = fitAllComments(data, 465, 150);
-  let commentY = sectionsY + 64;
+  const finalY = sectionsY + 215;
+  const signatureY = finalY + 34;
+  const commentLayout = fitAllComments(data, 465, finalY - sectionsY - 46);
+  let commentY = sectionsY + 31;
   const commentsSvg = commentLayout.sections.map((section, index) => {
     const parts = [`<rect x="62" y="${commentY - 5}" width="2.2" height="7" rx="1" fill="${GOLD}"/>`, text(section.title, 69, commentY, 6.6, NAVY, 700)];
     commentY += commentLayout.size + 4;
@@ -265,21 +264,6 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
       commentY += 3;
     }
     return parts.join("");
-  }).join("");
-  const germanGrades = data.departmentCode === "GER";
-  const gradingHeaders = germanGrades ? ["90-100", "80-89", "70-79", "60-69", "50-59", "0-49"] : ["80-100", "70-79", "60-69", "50-59", "0-49"];
-  const gradingLabels = germanGrades ? ["Sehr gut", "Gut", "Befriedigend", "Ausreichend", "Mangelhaft", "Ungenügend"] : ["Very Good", "Good", "Satisfactory", "Pass", "Fail"];
-  const gradingCells = gradingHeaders.map((value, index) => {
-    const cellWidth = 493 / gradingHeaders.length;
-    const x = 51 + index * cellWidth;
-    const gradeLabel = gradingLabels[index];
-    const gradeFontSize = vectorTextWidth(gradeLabel, 5.6) > cellWidth - 8 ? 4.6 : 5.6;
-    return [
-      `<rect x="${x}" y="${gradingY + 15}" width="${cellWidth}" height="26" fill="${index % 2 ? "#f2f6fb" : "#ffffff"}"/>`,
-      text(value, x + cellWidth / 2, gradingY + 26, 6.4, "#ffffff", 700, "middle"),
-      text(gradeLabel, x + cellWidth / 2, gradingY + 37, gradeFontSize, BODY, 400, "middle"),
-      `<line x1="${x}" y1="${gradingY + 14}" x2="${x}" y2="${gradingY + 41}" stroke="${NAVY}" stroke-width="0.55"/>`,
-    ].join("");
   }).join("");
   const signerTitle = tidy(data.stamp.stamperTitle, "Authorised Signatory");
   const signerName = tidy(data.stamp.stamperName, "DLA Authorised Signatory").replace(/\s+Taban\s*$/i, "");
@@ -329,12 +313,9 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     <rect x="51" y="326" width="493" height="${academicBottom - 326}" rx="5" fill="none" stroke="${NAVY}" stroke-width="0.9"/>
     <line x1="389" y1="304" x2="389" y2="${academicBottom}" stroke="${NAVY}" stroke-width="0.55"/>
     <line x1="454" y1="304" x2="454" y2="${academicBottom}" stroke="${NAVY}" stroke-width="0.55"/>
-    <rect x="51" y="${sectionsY}" width="493" height="30" rx="7" fill="${PALE_BLUE}" stroke="${NAVY}" stroke-width="0.8"/>
-    ${text("ATTENDANCE", 62, sectionsY + 12, 6.6, NAVY, 700)}
-    ${text(`Total classes: ${data.attendance.total}     Attended: ${data.attendance.attended}     Missed: ${data.attendance.missed}     Rate: ${data.attendance.rate}%`, 62, sectionsY + 23, 7.2, BODY, 600)}
-    <rect x="51" y="${sectionsY + 34}" width="493" height="${finalY - sectionsY - 42}" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
-    <path d="M58 ${sectionsY + 34}h479a7 7 0 0 1 7 7v13h-493v-13a7 7 0 0 1 7-7z" fill="${NAVY}"/>
-    ${text("TEACHER COMMENTS", 62, sectionsY + 47, 7.6, "#ffffff", 700)}
+    <rect x="51" y="${sectionsY}" width="493" height="${finalY - sectionsY - 8}" rx="7" fill="#ffffff" fill-opacity="0.84" stroke="${NAVY}" stroke-width="0.9"/>
+    <path d="M58 ${sectionsY}h479a7 7 0 0 1 7 7v13h-493v-13a7 7 0 0 1 7-7z" fill="${NAVY}"/>
+    ${text("TEACHER COMMENTS", 62, sectionsY + 14, 7.6, "#ffffff", 700)}
     ${commentsSvg}
     <rect x="51" y="${finalY}" width="493" height="25" rx="7" fill="${PALE_BLUE}"/>
     ${text("Final Grade:", 115, finalY + 16, 8.4, NAVY, 700, "middle")}
@@ -343,9 +324,6 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     ${text("Status:", 332, finalY + 16, 8.4, NAVY, 700, "middle")}
     <rect x="361" y="${finalY + 3}" width="110" height="19" rx="5" fill="#ffffff" stroke="${NAVY}" stroke-width="0.8"/>
     ${text(fitToWidth(tidy(data.status, "Pending"), 99, 6.5), 416, finalY + 16, 6.5, NAVY, 700, "middle")}
-    ${text("GRADING KEY", 51, gradingY + 10, 7, NAVY, 700)}
-    <rect x="51" y="${gradingY + 14}" width="493" height="27" rx="4" fill="${NAVY}"/>
-    ${gradingCells}
     <rect x="51" y="${signatureY}" width="493" height="${Math.max(62, Math.min(82, 833 - signatureY))}" rx="7" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
     <path d="M58 ${signatureY}h479a7 7 0 0 1 7 7v12h-493v-12a7 7 0 0 1 7-7z" fill="${NAVY}"/>
     ${text("Official Approval", 66, signatureY + 13, 7.6, "#ffffff", 700)}

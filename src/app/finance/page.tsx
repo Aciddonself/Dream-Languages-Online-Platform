@@ -57,7 +57,7 @@ export default async function FinanceDashboard() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="display-font text-3xl font-bold">Finance Dashboard</h1>
-          <p className="text-sm opacity-60">Welcome, {greetingName}. Here are the collections, holds and reconciliations.</p>
+          <p className="text-sm opacity-60">Welcome, <span className="portal-greeting-name">{greetingName}</span>. Here are the collections, holds and reconciliations.</p>
         </div>
         <Link href="/finance/payments" className="btn-glass btn-glass-primary inline-flex items-center px-4 py-2">Review payments</Link>
       </div>

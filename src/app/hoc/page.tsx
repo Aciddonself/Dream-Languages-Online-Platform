@@ -76,7 +76,7 @@ export default async function HocDashboard({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="display-font text-3xl font-bold">Head of Languages & Academics</h1>
-          <p className="text-sm opacity-60">Welcome, {greetingName}. Supervise language departments, review weekly timetables, and manage academic progress.</p>
+          <p className="text-sm opacity-60">Welcome, <span className="portal-greeting-name">{greetingName}</span>. Supervise language departments, review weekly timetables, and manage academic progress.</p>
         </div>
         <div className="flex items-center gap-2">
           <Link href="/hoc/results">

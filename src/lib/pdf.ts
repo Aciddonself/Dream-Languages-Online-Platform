@@ -2,11 +2,11 @@ import path from "node:path";
 import sharp from "sharp";
 import { readStudentPhoto } from "@/lib/student-photos";
 import { DLA_STAMP_FONT } from "@/lib/dla-stamp-font";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
 
 export async function createStudentIdCardPdf(input: {
   name: string; registrationNumber: string; department: string; level: string; status: string;
-  issued: string; photoJpeg: Uint8Array; logoJpeg: Uint8Array; qrPng: Uint8Array;
+  issued: string; photoJpeg: Uint8Array; logoJpeg: Uint8Array;
 }) {
   const pdf = await PDFDocument.create();
   // ISO/IEC 7810 ID-1 card size: 85.60 × 53.98 mm.
@@ -15,7 +15,6 @@ export async function createStudentIdCardPdf(input: {
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const logo = await pdf.embedJpg(input.logoJpeg);
   const photo = await pdf.embedJpg(input.photoJpeg);
-  const qr = await pdf.embedPng(input.qrPng);
   const navy = rgb(0.055, 0.16, 0.29);
   const gold = rgb(0.82, 0.63, 0.22);
   page.drawRectangle({ x: 0, y: 0, width: 242.65, height: 153.02, color: rgb(0.98, 0.97, 0.93), borderColor: navy, borderWidth: 2 });
@@ -30,44 +29,60 @@ export async function createStudentIdCardPdf(input: {
   page.drawText(input.registrationNumber.slice(0, 28), { x: 12, y: 87, size: 8, font: bold, color: navy });
   page.drawText(`LANGUAGE: ${input.department}`.slice(0, 35), { x: 12, y: 72, size: 6.8, font: regular, color: navy });
   page.drawText(`LEVEL: ${input.level}`.slice(0, 35), { x: 12, y: 62, size: 6.8, font: regular, color: navy });
-  page.drawImage(qr, { x: 12, y: 10, width: 30, height: 30 });
-  page.drawText("Scan to verify student identity", { x: 47, y: 32, size: 5.5, font: regular, color: navy });
-  page.drawText(`STATUS: ${input.status.toUpperCase()}`.slice(0, 28), { x: 47, y: 22, size: 6, font: bold, color: navy });
-  page.drawText(`ISSUED: ${input.issued}`, { x: 47, y: 12, size: 5.5, font: regular, color: navy });
+  page.drawText(`STATUS: ${input.status.toUpperCase()}`.slice(0, 28), { x: 12, y: 31, size: 6, font: bold, color: navy });
+  page.drawText(`ISSUED: ${input.issued}`, { x: 12, y: 20, size: 5.5, font: regular, color: navy });
+  page.drawText("DREAM LANGUAGES UGANDA · STUDENT ID", { x: 12, y: 9, size: 5, font: regular, color: navy });
   page.drawRectangle({ x: 0, y: 0, width: 242.65, height: 4, color: gold });
   return new Uint8Array(await pdf.save());
 }
 
 export async function createDlaFormPdf(title: string, lines: string[], logoJpeg: Uint8Array) {
   const pdf = await PDFDocument.create();
-  const page = pdf.addPage([595.28, 841.89]);
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const logo = await pdf.embedJpg(logoJpeg);
   const navy = rgb(0.055, 0.16, 0.29);
   const gold = rgb(0.82, 0.63, 0.22);
-  page.drawRectangle({ x: 0, y: 715, width: 595.28, height: 126.89, color: navy });
-  page.drawRectangle({ x: 0, y: 710, width: 595.28, height: 5, color: gold });
-  page.drawImage(logo, { x: 42, y: 751, width: 70, height: 58 });
-  page.drawText("DREAM LANGUAGES UGANDA", { x: 132, y: 790, size: 18, font: bold, color: rgb(1, 1, 1) });
-  page.drawText("LEARN. GROW. BELONG.", { x: 134, y: 769, size: 10, font: bold, color: gold });
-  page.drawText(title.toUpperCase().slice(0, 48), { x: 42, y: 678, size: 17, font: bold, color: navy });
-  page.drawLine({ start: { x: 42, y: 664 }, end: { x: 553, y: 664 }, thickness: 1, color: gold });
+  let pageNumber = 0;
+  let page = pdf.addPage([595.28, 841.89]);
   let y = 640;
+  const drawPageFrame = (target: PDFPage, continued: boolean) => {
+    pageNumber += 1;
+    target.drawRectangle({ x: 0, y: 715, width: 595.28, height: 126.89, color: navy });
+    target.drawRectangle({ x: 0, y: 710, width: 595.28, height: 5, color: gold });
+    target.drawImage(logo, { x: 42, y: 751, width: 70, height: 58 });
+    target.drawText("DREAM LANGUAGES UGANDA", { x: 132, y: 790, size: 18, font: bold, color: rgb(1, 1, 1) });
+    target.drawText("LEARN. GROW. BELONG.", { x: 134, y: 769, size: 10, font: bold, color: gold });
+    target.drawText(`${title.toUpperCase().slice(0, continued ? 34 : 48)}${continued ? " · CONTINUED" : ""}`, { x: 42, y: 678, size: 15, font: bold, color: navy, maxWidth: 511 });
+    target.drawLine({ start: { x: 42, y: 664 }, end: { x: 553, y: 664 }, thickness: 1, color: gold });
+    target.drawLine({ start: { x: 42, y: 54 }, end: { x: 553, y: 54 }, thickness: 1, color: gold });
+    target.drawText("Dream Languages And Adult Literacy Uganda Limited · Kampala, Uganda", { x: 42, y: 36, size: 7.5, font: regular, color: rgb(0.35, 0.4, 0.46) });
+    target.drawText("dreamlanguagesug.online", { x: 410, y: 36, size: 7.5, font: regular, color: navy });
+    target.drawText(`${pageNumber}`, { x: 535, y: 36, size: 8, font: bold, color: navy });
+  };
+  const nextPage = () => {
+    page = pdf.addPage([595.28, 841.89]);
+    drawPageFrame(page, true);
+    y = 640;
+  };
+  const drawBodyLine = (value: string) => {
+    if (y < 70) nextPage();
+    page.drawText(value, { x: 44, y, size: 9.5, font: regular, color: navy, maxWidth: 510 });
+    y -= 15;
+  };
+  drawPageFrame(page, false);
   for (const rawLine of lines) {
-    if (!rawLine.trim()) { y -= 10; continue; }
+    if (!rawLine.trim()) { y -= 8; continue; }
     const words = rawLine.split(/\s+/); let current = "";
     for (const word of words) {
       const next = current ? `${current} ${word}` : word;
-      if (regular.widthOfTextAtSize(next, 10.5) > 510 && current) {
-        page.drawText(current, { x: 44, y, size: 10.5, font: regular, color: navy }); y -= 18; current = word;
+      if (regular.widthOfTextAtSize(next, 9.5) > 510 && current) {
+        drawBodyLine(current);
+        current = word;
       } else current = next;
     }
-    if (current) { page.drawText(current, { x: 44, y, size: 10.5, font: regular, color: navy }); y -= 18; }
+    if (current) drawBodyLine(current);
   }
-  page.drawLine({ start: { x: 42, y: 54 }, end: { x: 553, y: 54 }, thickness: 1, color: gold });
-  page.drawText("Dream Languages And Adult Literacy Uganda Limited · Kampala, Uganda", { x: 42, y: 36, size: 8, font: regular, color: rgb(0.35, 0.4, 0.46) });
-  page.drawText("dreamlanguagesug.online", { x: 430, y: 36, size: 8, font: regular, color: navy });
   return new Uint8Array(await pdf.save());
 }
 

@@ -4,14 +4,12 @@ export function StudentIdCard({
   department,
   level,
   photoUrl,
-  verificationUrl,
 }: {
   name: string;
   registrationNumber: string;
   department: string;
   level: string;
   photoUrl?: string;
-  verificationUrl?: string;
 }) {
   return (
     <div
@@ -52,8 +50,7 @@ export function StudentIdCard({
           </div>
         </div>
         <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between">
-          {verificationUrl && <img src={`https://quickchart.io/qr?text=${encodeURIComponent(verificationUrl)}&size=100&margin=1&format=png`} alt="Scan to verify student ID" className="h-12 w-12 rounded bg-white p-0.5" />}
-          <div className="text-right text-[10px] opacity-60">Valid for current academic year</div>
+          <div className="text-[10px] opacity-60">Valid for current academic year</div>
         </div>
       </div>
     </div>
