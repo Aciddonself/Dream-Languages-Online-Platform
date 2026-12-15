@@ -51,6 +51,14 @@ export async function POST(request: Request) {
     if (existing && existing.studentId !== student.id && existing.paid > 0) {
       return { error: "This fee schedule already has payments. Its student cannot be changed; contact the finance administrator to correct the payment ledger.", status: 409 as const };
     }
+    const [existingStructure] = existing?.feeStructureId ? await tx.select({ levelId: feeStructures.levelId })
+      .from(feeStructures).where(eq(feeStructures.id, existing.feeStructureId)).limit(1) : [];
+    if (existing && existing.paid > 0 && existingStructure?.levelId !== level.id) {
+      return {
+        error: "This fee schedule has payments recorded for a different level. Keep it with that level and use Assign fees to create a separate schedule for the student’s current level. Previous-level payments will not reduce the new level’s fees.",
+        status: 409 as const,
+      };
+    }
     const sameTerm = classLevel?.termId ? eq(feeStructures.termId, classLevel.termId) : isNull(feeStructures.termId);
     const duplicateConditions = [
       eq(feeSchedules.studentId, student.id),

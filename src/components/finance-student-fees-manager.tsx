@@ -13,7 +13,9 @@ type Student = { id: string; name: string; email: string; registrationNumber: st
 export function FinanceStudentFeesManager({ students, levels }: { students: Student[]; levels: Level[] }) {
   const studentsWithBalance = useMemo(() => students.filter((student) => student.schedules.some((schedule) => schedule.amount > schedule.paid)), [students]);
   const studentsWithoutBalance = useMemo(() => students.filter((student) => student.schedules.length > 0 && !student.schedules.some((schedule) => schedule.amount > schedule.paid)), [students]);
-  const studentsNeedingSetup = useMemo(() => students.filter((student) => student.schedules.length === 0), [students]);
+  const studentsNeedingSetup = useMemo(() => students.filter((student) =>
+    student.schedules.length === 0 || Boolean(student.currentLevelId && !student.schedules.some((schedule) => schedule.levelId === student.currentLevelId)),
+  ), [students]);
   const [group, setGroup] = useState<"balance" | "clear" | "setup">(() =>
     studentsNeedingSetup.length ? "setup" : studentsWithBalance.length ? "balance" : "clear",
   );
@@ -31,7 +33,7 @@ export function FinanceStudentFeesManager({ students, levels }: { students: Stud
         No balance due <span className="ml-1 rounded-full bg-black/10 px-2 py-0.5">{studentsWithoutBalance.length}</span>
       </button>
     </div>
-    {!visibleStudents.length ? <GlassCard className="p-5 text-sm opacity-70">{group === "balance" ? "No students currently have a balance due." : group === "setup" ? "Every student in this view already has a fee schedule." : "No students with settled fee schedules match this search."}</GlassCard> : <div className="grid gap-4">{visibleStudents.map((student) => {
+    {!visibleStudents.length ? <GlassCard className="p-5 text-sm opacity-70">{group === "balance" ? "No students currently have a balance due." : group === "setup" ? "Every student in this view has a fee schedule for their current level." : "No students with settled fee schedules match this search."}</GlassCard> : <div className="grid gap-4">{visibleStudents.map((student) => {
     const options = levels.filter((level) => level.departmentId === student.departmentId);
     return <GlassCard key={student.id} id={`student-${student.id}`} className="scroll-mt-24 space-y-4 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
@@ -49,6 +51,7 @@ export function FinanceStudentFeesManager({ students, levels }: { students: Stud
         const duplicateGroups = [...counts.values()].filter((count) => count > 1).length;
         return duplicateGroups ? <p role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">This student has {duplicateGroups} level and term combination(s) with multiple fee schedules. Review each existing schedule below and correct the right one before assigning more fees. Payments already recorded remain attached to their schedule.</p> : null;
       })()}
+      {student.currentLevelId && !student.schedules.some((schedule) => schedule.levelId === student.currentLevelId) && <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">This student is assigned to {student.currentLevelCode ?? "a new level"}, but has no fee schedule for that level yet. Assign the new level’s full fees below; payments from previous levels remain on their original schedules.</p>}
       {student.schedules.length ? student.schedules.map((schedule) => <FeeScheduleEditor
         key={schedule.id + ":" + schedule.amount + ":" + schedule.paid + ":" + schedule.currency + ":" + schedule.dueDate + ":" + schedule.levelId}
         student={student} students={students} levels={levels} schedule={schedule}
@@ -103,7 +106,7 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
         setExistingScheduleId(data.existingScheduleId ?? "");
         throw new Error(data.error ?? "Could not save this fee schedule.");
       }
-      setNotice("Fee details saved."); router.refresh();
+      setNotice(isNewAssignment ? "Fees assigned and signed in the audit record under your account." : "Fee details saved and recorded in the audit history."); router.refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save this fee schedule."); }
     finally { setBusy(false); }
   }
@@ -133,7 +136,7 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
       </button>
     </div>}
     {schedule && <label className="grid gap-1 text-sm font-semibold sm:col-span-2 lg:col-span-1">Assigned student
-      <select className="glass rounded-lg px-3 py-2" value={studentId} onChange={(event) => {
+      <select className="glass rounded-lg px-3 py-2" value={studentId} disabled={schedule.paid > 0} onChange={(event) => {
         const nextId = event.target.value;
         const nextStudent = students.find((item) => item.id === nextId);
         setStudentId(nextId);
@@ -144,7 +147,7 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
       <span className="text-xs font-normal opacity-70">To move a schedule to another student, clear the page filters first so the correct student is listed.</span>
     </label>}
     <label className="grid gap-1 text-sm font-semibold sm:col-span-2 lg:col-span-1">Language level
-      <select className="glass rounded-lg px-3 py-2" value={levelId} onChange={(event) => setLevelId(event.target.value)} required>
+      <select className="glass rounded-lg px-3 py-2" value={levelId} disabled={Boolean(schedule && schedule.paid > 0)} onChange={(event) => setLevelId(event.target.value)} required>
         <option value="">Choose level</option>{availableLevels.map((level) => <option key={level.id} value={level.id}>{level.departmentName} · {level.code} · {level.name}</option>)}
       </select>
     </label>
@@ -157,8 +160,8 @@ function FeeScheduleEditor({ student, students, levels, schedule }: { student: S
     <label className="grid gap-1 text-sm font-semibold">Due date
       <input className="glass rounded-lg px-3 py-2" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
     </label>
-    <div className="flex items-end"><button type="submit" disabled={busy || !availableLevels.length} className="btn-glass btn-glass-primary w-full rounded-lg px-3 py-2 font-semibold">{busy ? "Saving…" : schedule ? "Save fee edits" : "Assign fees"}</button></div>
-    {schedule && <p className="text-xs opacity-70 sm:col-span-2 lg:col-span-5">{schedule.currency} {schedule.paid.toLocaleString()} paid · {schedule.currency} {Math.max(schedule.amount - schedule.paid, 0).toLocaleString()} outstanding · {schedule.levelCode ?? "Selected level"}</p>}
+    <div className="flex items-end"><button type="submit" disabled={busy || !availableLevels.length} className="btn-glass btn-glass-primary w-full rounded-lg px-3 py-2 font-semibold">{busy ? "Saving…" : schedule ? "Save fee edits" : "Assign and sign fees"}</button></div>
+    {schedule && <p className="text-xs opacity-70 sm:col-span-2 lg:col-span-5">{schedule.currency} {schedule.paid.toLocaleString()} paid · {schedule.currency} {Math.max(schedule.amount - schedule.paid, 0).toLocaleString()} outstanding · {schedule.levelCode ?? "Selected level"}{schedule.paid > 0 ? " · This paid schedule stays with its original level; assign a separate schedule for another level." : ""}</p>}
     {notice && <p role="status" className="text-sm text-emerald-700 sm:col-span-2 lg:col-span-5">{notice}</p>}
     {error && <div role="alert" className="grid gap-2 text-sm text-red-700 sm:col-span-2 lg:col-span-5">
       <p>{error}</p>
