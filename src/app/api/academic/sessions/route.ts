@@ -79,13 +79,30 @@ export async function POST(request: Request) {
   } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not create this timetable." }, { status: 400 }); }
   const first = events[0].startsAt;
   const last = events[events.length - 1].endsAt;
-  const conflicts = await db.select({ startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt }).from(timetableSessions).where(and(
+  const conflicts = await db.select({
+    startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt,
+    classId: timetableSessions.classId, teacherId: timetableSessions.teacherId,
+    className: classes.name, teacherName: users.displayName,
+  }).from(timetableSessions)
+    .leftJoin(classes, eq(timetableSessions.classId, classes.id))
+    .leftJoin(users, eq(timetableSessions.teacherId, users.id))
+    .where(and(
     or(eq(timetableSessions.teacherId, teacher.id), eq(timetableSessions.classId, schoolClass.id)),
     lt(timetableSessions.startsAt, last), gt(timetableSessions.endsAt, first),
     or(eq(timetableSessions.publicationStatus, "published"), eq(timetableSessions.publicationStatus, "pending")),
   ));
-  const conflictFound = events.some((event) => conflicts.some((existing) => event.startsAt < existing.endsAt && event.endsAt > existing.startsAt));
-  if (conflictFound) return NextResponse.json({ error: "The assigned teacher or class already has a timetable entry during one of these dates and times." }, { status: 409 });
+  const collision = events.flatMap((event) => conflicts
+    .filter((existing) => event.startsAt < existing.endsAt && event.endsAt > existing.startsAt)
+    .map((existing) => ({ event, existing })))[0];
+  if (collision) {
+    const when = new Intl.DateTimeFormat("en-UG", { timeZone: "Africa/Kampala", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(collision.event.startsAt);
+    const teacherName = collision.existing.teacherName || "The assigned teacher";
+    const otherClass = collision.existing.className || "another class";
+    const error = collision.existing.teacherId === teacher.id && collision.existing.classId !== schoolClass.id
+      ? `${teacherName} already has ${otherClass} scheduled at that time (${when} EAT). Choose a different slot or teacher.`
+      : `${otherClass} already has a timetable entry at that time (${when} EAT). Choose a different slot.`;
+    return NextResponse.json({ error, conflict: { teacherName, className: otherClass, startsAt: collision.event.startsAt.toISOString() } }, { status: 409 });
+  }
   const inserted = await db.insert(timetableSessions).values(events).returning({ id: timetableSessions.id, scheduleType: timetableSessions.scheduleType, startsAt: timetableSessions.startsAt });
   await db.insert(auditLogs).values({ actorId: user.id, action: user.role === "teacher" ? "submit_level_timetable_for_approval" : "publish_level_timetable", entityType: "timetable_series", entityId: scheduleGroupId, after: { classId: schoolClass.id, teacherId: teacher.id, startDate: input.startDate, endDate: input.endDate, repeatDays: input.repeatDays, events: inserted.length, holidayDatesSkipped: holidayDates.size } });
   if (status === "pending") {

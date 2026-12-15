@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, ne, notInArray, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -9,6 +9,12 @@ import { addCalendarDays, createTimetableEvents, parseTimetableDate } from "@/li
 import { notifyOne, notifySchoolAudience } from "@/lib/notification-delivery";
 
 const canReview = (role: string) => ["admin", "super_admin", "head_academics"].includes(role);
+
+function conflictMessage(teacherName: string | null, className: string | null, startsAt: Date, sameClass: boolean) {
+  const when = new Intl.DateTimeFormat("en-UG", { timeZone: "Africa/Kampala", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(startsAt);
+  if (sameClass) return `${className || "This class"} already has another timetable item at ${when} EAT. Adjust the timetable before approving it.`;
+  return `${teacherName || "The assigned teacher"} already has ${className || "another class"} scheduled at ${when} EAT. Choose a different time before approving this timetable.`;
+}
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -119,11 +125,13 @@ export async function PATCH(request: Request) {
     } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not adjust this timetable." }, { status: 400 }); }
     const minStart = replacement.reduce((value, item) => item.startsAt < value ? item.startsAt : value, replacement[0].startsAt);
     const maxEnd = replacement.reduce((value, item) => item.endsAt > value ? item.endsAt : value, replacement[0].endsAt);
-    const conflicts = await db.select({ startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt }).from(timetableSessions).where(and(
+    const conflicts = await db.select({ startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt, classId: timetableSessions.classId, teacherId: timetableSessions.teacherId, className: classes.name, teacherName: users.displayName }).from(timetableSessions)
+      .leftJoin(classes, eq(timetableSessions.classId, classes.id)).leftJoin(users, eq(timetableSessions.teacherId, users.id)).where(and(
       or(isNull(timetableSessions.scheduleGroupId), ne(timetableSessions.scheduleGroupId, input.scheduleGroupId)), or(eq(timetableSessions.teacherId, firstClass.teacherId), eq(timetableSessions.classId, firstClass.classId)),
       lt(timetableSessions.startsAt, maxEnd), gt(timetableSessions.endsAt, minStart), or(eq(timetableSessions.publicationStatus, "published"), eq(timetableSessions.publicationStatus, "pending")),
     ));
-    if (replacement.some((item) => conflicts.some((conflict) => item.startsAt < conflict.endsAt && item.endsAt > conflict.startsAt))) return NextResponse.json({ error: "The revised dates overlap another timetable entry for this teacher or class." }, { status: 409 });
+    const collision = replacement.flatMap((event) => conflicts.filter((conflict) => event.startsAt < conflict.endsAt && event.endsAt > conflict.startsAt).map((conflict) => ({ event, conflict })))[0];
+    if (collision) return NextResponse.json({ error: conflictMessage(collision.conflict.teacherName, collision.conflict.className, collision.event.startsAt, collision.conflict.classId === firstClass.classId) }, { status: 409 });
     await db.transaction(async (tx) => {
       await tx.delete(timetableSessions).where(eq(timetableSessions.scheduleGroupId, input.scheduleGroupId!));
       await tx.insert(timetableSessions).values(replacement);
@@ -133,6 +141,23 @@ export async function PATCH(request: Request) {
     catch (error) { console.error("Adjusted timetable was published, but class notifications failed", error); }
     for (const path of ["/student", "/student/timetable", "/teacher", "/teacher/timetable", "/admin", "/admin/timetable", "/hoc", "/hoc/timetable"]) revalidatePath(path);
     return NextResponse.json({ ok: true, status: "published", adjusted: true });
+  }
+
+  // Recheck immediately before publishing: another timetable could have been
+  // added while this proposal was waiting for review.
+  if (input.decision === "approve") {
+    const candidateStart = pendingRows.reduce((value, row) => row.startsAt < value ? row.startsAt : value, pendingRows[0].startsAt);
+    const candidateEnd = pendingRows.reduce((value, row) => row.endsAt > value ? row.endsAt : value, pendingRows[0].endsAt);
+    const existingRows = await db.select({ startsAt: timetableSessions.startsAt, endsAt: timetableSessions.endsAt, classId: timetableSessions.classId, teacherId: timetableSessions.teacherId, className: classes.name, teacherName: users.displayName })
+      .from(timetableSessions).leftJoin(classes, eq(timetableSessions.classId, classes.id)).leftJoin(users, eq(timetableSessions.teacherId, users.id))
+      .where(and(
+        notInArray(timetableSessions.id, pendingRows.map((row) => row.id)),
+        or(eq(timetableSessions.teacherId, firstClass.teacherId), eq(timetableSessions.classId, firstClass.classId)),
+        lt(timetableSessions.startsAt, candidateEnd), gt(timetableSessions.endsAt, candidateStart),
+        or(eq(timetableSessions.publicationStatus, "published"), eq(timetableSessions.publicationStatus, "pending")),
+      ));
+    const collision = pendingRows.flatMap((event) => existingRows.filter((existing) => event.startsAt < existing.endsAt && event.endsAt > existing.startsAt).map((existing) => ({ event, existing })))[0];
+    if (collision) return NextResponse.json({ error: conflictMessage(collision.existing.teacherName, collision.existing.className, collision.event.startsAt, collision.existing.classId === firstClass.classId) }, { status: 409 });
   }
 
   const status = input.decision === "approve" ? "published" : "rejected";
