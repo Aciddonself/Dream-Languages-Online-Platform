@@ -191,6 +191,11 @@ function text(
   }).join("");
 }
 
+function plainText(content: string, x: number, y: number, size: number, color = BODY, weight = 400) {
+  const escaped = content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;");
+  return `<text x="${x}" y="${y}" font-family="Arial, Helvetica, sans-serif" font-size="${size}" font-weight="${weight}" fill="${color}">${escaped}</text>`;
+}
+
 function textLines(lines: string[], x: number, y: number, size: number, lineHeight: number, color = BODY, weight = 400) {
   return lines.map((line, index) => text(line, x, y + index * lineHeight, size, color, weight)).join("");
 }
@@ -290,7 +295,7 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
       <rect x="51" y="182" width="493" height="94" rx="7" fill="${PALE_BLUE}"/>
       <path d="M51 182v94" stroke="${NAVY}" stroke-width="5"/>
       ${text("STUDENT’S NAME", 70, 203, 8.2, MUTED, 700)}
-      ${text(fitToWidth(data.studentName, 456, 12), 70, 224, 12, NAVY, 700)}
+      ${plainText(fitToWidth(data.studentName, 456, 12), 70, 224, 12, NAVY, 700)}
       <line x1="70" y1="235" x2="526" y2="235" stroke="#8191a8" stroke-width="0.6"/>
       ${text("LANGUAGE", 70, 254, 8, MUTED, 700)}
       ${text("LEVEL", 210, 254, 8, MUTED, 700)}
@@ -327,10 +332,10 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     ${text("Status:", 332, finalY + 16, 8.4, NAVY, 700, "middle")}
     <rect x="361" y="${finalY + 3}" width="110" height="19" rx="5" fill="#ffffff" stroke="${NAVY}" stroke-width="0.8"/>
     ${text(fitToWidth(tidy(data.status, "Pending"), 99, 6.5), 416, finalY + 16, 6.5, NAVY, 700, "middle")}
-    <rect x="51" y="${signatureY}" width="493" height="${Math.max(62, Math.min(82, 833 - signatureY))}" rx="7" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
+    <rect x="51" y="${signatureY}" width="493" height="${Math.max(72, Math.min(88, 833 - signatureY))}" rx="7" fill="#ffffff" stroke="${NAVY}" stroke-width="0.9"/>
     <path d="M58 ${signatureY}h479a7 7 0 0 1 7 7v12h-493v-12a7 7 0 0 1 7-7z" fill="${NAVY}"/>
     ${text("Official Approval", 66, signatureY + 13, 7.6, "#ffffff", 700)}
-    <image href="${stampImage}" x="65" y="${signatureY + 17}" width="55" height="55" preserveAspectRatio="xMidYMid meet"/>
+    <image href="${stampImage}" x="65" y="${signatureY + 16}" width="70" height="70" preserveAspectRatio="xMidYMid meet"/>
     ${text(fitToWidth(signerName, 300, 8), 340, signatureY + 43, 8, NAVY, 700, "middle")}
     ${text(fitToWidth(signerTitle, 300, 7), 340, signatureY + 58, 7, MUTED, 600, "middle")}
     <rect y="836" width="595.28" height="5.89" fill="${NAVY}"/>
