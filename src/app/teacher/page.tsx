@@ -49,6 +49,13 @@ export default async function TeacherDashboard() {
         <a className="btn-glass btn-glass-primary inline-flex w-full items-center justify-center px-4 py-2 sm:w-auto" href="#schedule-class">Schedule a class</a>
       </div>
 
+      <WeeklyClassTimetable sessions={upcomingSessions.map((session): WeeklyClass => ({
+        id: session.id, title: session.title, startsAt: session.startsAt, endsAt: session.endsAt,
+        deliveryMode: session.deliveryMode as "online" | "physical", room: session.room, meetUrl: session.meetUrl,
+        className: session.className, publicationStatus: session.publicationStatus,
+        scheduleType: session.scheduleType,
+      }))} href="/teacher/timetable" />
+
       <GlassCard id="schedule-class" className="mb-6 scroll-mt-4 p-4 sm:p-6" strong>
         <h2 className="mb-2 font-semibold">Plan your class timetable</h2>
         <p className="mb-4 text-sm opacity-70">Submit agreed teaching days and times for your assigned class. The timetable appears to those learners after approval. Add a Meet link separately to an approved online timetable.</p>
@@ -63,13 +70,6 @@ export default async function TeacherDashboard() {
         <GlassCard className="p-5"><div className="text-xs font-semibold opacity-60 uppercase">Exams to Review</div><div className="text-3xl font-bold text-[var(--warning)] mt-1">{pendingExams[0]?.total ?? 0}</div></GlassCard>
         <GlassCard className="p-5"><div className="text-xs font-semibold opacity-60 uppercase">Upcoming Sessions</div><div className="text-3xl font-bold text-[var(--success)] mt-1">{upcomingSessions.length}</div></GlassCard>
       </div>
-
-      <WeeklyClassTimetable sessions={upcomingSessions.map((session): WeeklyClass => ({
-        id: session.id, title: session.title, startsAt: session.startsAt, endsAt: session.endsAt,
-        deliveryMode: session.deliveryMode as "online" | "physical", room: session.room, meetUrl: session.meetUrl,
-        className: session.className, publicationStatus: session.publicationStatus,
-        scheduleType: session.scheduleType,
-      }))} href="/teacher/timetable" />
 
       <div className="grid md:grid-cols-2 gap-4 mb-6">
         <GlassCard className="p-5">
