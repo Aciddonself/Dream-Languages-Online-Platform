@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLogs, discussionRooms, incidents, messages, roomMembers, users } from "@/db/schema";
+import { auditLogs, incidents, messages, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { detectPhoneOrHandle } from "@/lib/phone-filter";
+import { ensureDiscussionAccess } from "@/lib/discussion-access";
 
 type Context = { params: Promise<{ roomId: string }> };
 const messageSchema = z.object({
@@ -12,29 +13,16 @@ const messageSchema = z.object({
   teachingNumbers: z.boolean().default(false),
 });
 
-async function canOpenRoom(userId: string, role: string, roomId: string) {
-  if (role === "super_admin" || role === "admin") return true;
-  if (role === "guest") {
-    const [room] = await db.select({ id: discussionRooms.id }).from(discussionRooms).where(and(eq(discussionRooms.id, roomId), eq(discussionRooms.visibility, "public"), eq(discussionRooms.status, "open"))).limit(1);
-    return Boolean(room);
-  }
-  const [member] = await db.select({ roomId: roomMembers.roomId }).from(roomMembers).where(and(
-    eq(roomMembers.roomId, roomId),
-    eq(roomMembers.userId, userId),
-  )).limit(1);
-  return Boolean(member);
-}
-
 export async function GET(_request: Request, { params }: Context) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   const { roomId } = await params;
-  if (!(await canOpenRoom(user.id, user.role, roomId))) {
+  const access = await ensureDiscussionAccess(user.id, user.role, roomId);
+  if (!access.allowed) {
     return NextResponse.json({ error: "You are not a member of this discussion" }, { status: 403 });
   }
-  const [room] = await db.select({ id: discussionRooms.id, title: discussionRooms.title, status: discussionRooms.status })
-    .from(discussionRooms).where(eq(discussionRooms.id, roomId)).limit(1);
-  if (!room || room.status !== "open") return NextResponse.json({ error: "Discussion is not available" }, { status: 404 });
+  const room = access.room;
+  if (!room) return NextResponse.json({ error: "Discussion is not available" }, { status: 404 });
   const recent = await db.select({
     id: messages.id,
     senderId: messages.senderId,
@@ -58,12 +46,11 @@ export async function POST(request: Request, { params }: Context) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   const { roomId } = await params;
-  if (!(await canOpenRoom(user.id, user.role, roomId))) {
+  const access = await ensureDiscussionAccess(user.id, user.role, roomId);
+  if (!access.allowed) {
     return NextResponse.json({ error: "You are not a member of this discussion" }, { status: 403 });
   }
-  const [room] = await db.select({ id: discussionRooms.id, status: discussionRooms.status })
-    .from(discussionRooms).where(eq(discussionRooms.id, roomId)).limit(1);
-  if (!room || room.status !== "open") return NextResponse.json({ error: "Discussion is not available" }, { status: 404 });
+  if (!access.room) return NextResponse.json({ error: "Discussion is not available" }, { status: 404 });
   let body: unknown;
   try {
     body = await request.json();

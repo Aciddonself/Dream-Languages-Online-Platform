@@ -21,6 +21,7 @@ const nav = [
   { href: "/admin/academic", label: "Academic", icon: "🎓" },
   { href: "/admin/timetable", label: "Timetable", icon: "🗓️" },
   { href: "/admin/recordings", label: "Class recordings", icon: "🎬" },
+  { href: "/admin/community", label: "Communities", icon: "💬" },
   { href: "/admin/cms", label: "CMS", icon: "📝" },
   { href: "/admin/sms", label: "Bulk SMS", icon: "✉️" },
   { href: "/admin/finance", label: "Finance", icon: "💰" },
