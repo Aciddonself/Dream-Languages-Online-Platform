@@ -248,11 +248,14 @@ function firstPageSvg(data: ReportCardData, average: number | null, pageNumber?:
     text(fitToWidth(tidy(data.finalGrade, "Pending"), 78, 7.6), 499, overallY + 16, 7.6, NAVY, 700, "middle"),
   ].join("");
   const academicBottom = overallY + 25;
-  const sectionsY = Math.max(447, academicBottom + 10);
-  const finalY = sectionsY + 215;
-  const signatureY = finalY + 34;
-  const commentLayout = fitAllComments(data, 465, finalY - sectionsY - 46);
-  let commentY = sectionsY + 31;
+  const sectionsY = Math.max(447, academicBottom + 8);
+  const commentLayout = fitAllComments(data, 465, 150);
+  const commentsContentHeight = commentLayout.sections.reduce((height, section, index) =>
+    height + commentLayout.size + 4 + section.lines.length * commentLayout.lineHeight + (index < commentLayout.sections.length - 1 ? 6 : 0), 0);
+  const commentsPanelHeight = Math.max(150, commentsContentHeight + 37);
+  const finalY = sectionsY + commentsPanelHeight + 8;
+  const signatureY = finalY + 27;
+  let commentY = sectionsY + 29;
   const commentsSvg = commentLayout.sections.map((section, index) => {
     const parts = [`<rect x="62" y="${commentY - 5}" width="2.2" height="7" rx="1" fill="${GOLD}"/>`, text(section.title, 69, commentY, 6.6, NAVY, 700)];
     commentY += commentLayout.size + 4;
