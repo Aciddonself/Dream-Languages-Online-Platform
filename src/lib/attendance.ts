@@ -34,3 +34,17 @@ export function calculateAttendancePercent(
 
   return expectedMinutes ? Math.min(100, Math.round((attendedMinutes / expectedMinutes) * 100)) : 0;
 }
+
+export function calculateAttendanceSummary(
+  sessions: readonly SessionDuration[],
+  records: readonly AttendanceDuration[],
+  studentId: string,
+) {
+  const recordsBySession = new Map(
+    records.filter((record) => record.studentId === studentId).map((record) => [record.sessionId, record]),
+  );
+  const total = sessions.length;
+  const attended = sessions.filter((session) => recordsBySession.get(session.id)?.status === "present").length;
+  const missed = Math.max(0, total - attended);
+  return { total, attended, missed, rate: total ? Math.round((attended / total) * 100) : 0 };
+}

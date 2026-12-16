@@ -3,10 +3,26 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { GlassButton, GlassInput } from "@/components/ui/glass";
+import { ExamQuestionEditor } from "@/components/exam-question-editor";
+import { SkillMarksFields } from "@/components/skill-marks-fields";
 
-type ClassOption = { id: string; name: string };
-type ExamOption = { id: string; title: string; assessmentType: string; classId: string | null };
+type ClassOption = { id: string; name: string; departmentCode?: string | null };
+type ExamOption = { id: string; title: string; assessmentType: string; classId: string | null; departmentCode?: string | null };
 type StudentOption = { id: string; name: string; classId: string; className: string };
+
+async function readApiResponse(response: Response): Promise<{ error?: unknown; [key: string]: unknown }> {
+  const text = await response.text();
+  try { return JSON.parse(text) as { error?: unknown; [key: string]: unknown }; }
+  catch {
+    throw new Error(`The results service returned an unreadable response (HTTP ${response.status}). Refresh and try again. If it continues, check the Railway deployment logs.`);
+  }
+}
+
+function apiError(payload: { error?: unknown }, fallback: string) {
+  if (typeof payload.error === "string") return payload.error;
+  if (payload.error) return JSON.stringify(payload.error);
+  return fallback;
+}
 
 export function AssessmentManager({
   classes,
@@ -23,6 +39,12 @@ export function AssessmentManager({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [submissionMarksVersion, setSubmissionMarksVersion] = useState(0);
+  const [correctionMarksVersion, setCorrectionMarksVersion] = useState(0);
+  const [submissionExamId, setSubmissionExamId] = useState("");
+  const [correctionExamId, setCorrectionExamId] = useState("");
+  const submissionExam = exams.find((exam) => exam.id === submissionExamId);
+  const correctionExam = exams.find((exam) => exam.id === correctionExamId);
 
   async function createAssessment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,28 +67,29 @@ export function AssessmentManager({
           durationMinutes: Number(data.get("durationMinutes")),
         }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok) {
-        setError(typeof result.error === "string" ? result.error : "Could not create assessment.");
+        setError(apiError(result, "Could not create assessment."));
         return;
       }
       setMessage("Assessment published for the selected class.");
       form.reset();
       router.refresh();
-    } catch {
-      setError("Unable to create the assessment. Check your connection.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create the assessment.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function publishResult(event: FormEvent<HTMLFormElement>) {
+  async function submitResult(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     setError("");
     setMessage("");
     setBusy(true);
     const data = new FormData(form);
+    const translationValue = data.get("translation");
     try {
       const response = await fetch("/api/academic/results", {
         method: "POST",
@@ -74,27 +97,25 @@ export function AssessmentManager({
         body: JSON.stringify({
           examId: data.get("examId"),
           studentId: data.get("studentId"),
-          score: Number(data.get("score")),
-          grade: data.get("grade"),
+          listening: Number(data.get("listening")),
+          speaking: Number(data.get("speaking")),
+          writing: Number(data.get("writing")),
+          reading: Number(data.get("reading")),
+          translation: typeof translationValue === "string" && translationValue.trim() !== "" ? Number(translationValue) : undefined,
           comments: data.get("comments"),
-          specialCase: data.get("specialCase") === "on",
-          specialCaseReason: data.get("specialCaseReason"),
         }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok) {
-        setError(typeof result.error === "string" ? result.error : "Could not publish result.");
+        setError(apiError(result, "Could not submit result for review."));
         return;
       }
-      setMessage(result.promotionStatus === "promoted"
-        ? `Result published. Student promoted to the next level. ${result.promotionReason}`
-        : result.promotionStatus
-          ? `Result published. Promotion status: ${result.promotionStatus}. ${result.promotionReason ?? ""}`
-          : "Result published.");
+      setMessage("Result submitted to the admin and HOD review queue. It will appear in the student portal after approval and publishing.");
       form.reset();
+      setSubmissionMarksVersion((version) => version + 1);
       router.refresh();
-    } catch {
-      setError("Unable to publish the result. Check your connection.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to submit the result for review.");
     } finally {
       setBusy(false);
     }
@@ -107,6 +128,7 @@ export function AssessmentManager({
     setMessage("");
     setBusy(true);
     const data = new FormData(form);
+    const translationValue = data.get("correctionTranslation");
     try {
       const response = await fetch("/api/academic/results", {
         method: "PATCH",
@@ -114,22 +136,26 @@ export function AssessmentManager({
         body: JSON.stringify({
           examId: data.get("correctionExamId"),
           studentId: data.get("correctionStudentId"),
-          score: Number(data.get("correctionScore")),
-          grade: data.get("correctionGrade"),
+          listening: Number(data.get("correctionListening")),
+          speaking: Number(data.get("correctionSpeaking")),
+          writing: Number(data.get("correctionWriting")),
+          reading: Number(data.get("correctionReading")),
+          translation: typeof translationValue === "string" && translationValue.trim() !== "" ? Number(translationValue) : undefined,
           comments: data.get("correctionComments"),
           reason: data.get("correctionReason"),
         }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok) {
-        setError(typeof result.error === "string" ? result.error : "Could not correct published marks.");
+        setError(apiError(result, "Could not correct published marks."));
         return;
       }
-      setMessage("Published mark corrected and the change recorded in the audit log.");
+      setMessage(typeof result.message === "string" ? result.message : "Correction saved for review. Publish the corrected result to release the updated report card.");
       form.reset();
+      setCorrectionMarksVersion((version) => version + 1);
       router.refresh();
-    } catch {
-      setError("Unable to correct the published mark. Check your connection.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to correct the published mark.");
     } finally {
       setBusy(false);
     }
@@ -153,10 +179,12 @@ export function AssessmentManager({
         <GlassButton type="submit" disabled={busy || !classes.length}>{busy ? "Saving..." : "Create and publish assessment"}</GlassButton>
       </form>
 
+      <ExamQuestionEditor exams={exams} />
+
       <div className="border-t border-white/10 pt-5">
-        <h3 className="font-semibold mb-3">Publish assessment result</h3>
-        <form className="grid gap-3 md:grid-cols-2" onSubmit={publishResult}>
-          <select className="glass w-full px-4 py-2.5" name="examId" defaultValue="" required>
+        <h3 className="font-semibold mb-3">Submit assessment result for review</h3>
+        <form className="grid gap-3 md:grid-cols-2" onSubmit={submitResult}>
+          <select className="glass w-full px-4 py-2.5" name="examId" value={submissionExamId} onChange={(event) => setSubmissionExamId(event.target.value)} required>
             <option value="">Select assessment</option>
             {exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.title} ({exam.assessmentType.replaceAll("_", " ")})</option>)}
           </select>
@@ -164,25 +192,18 @@ export function AssessmentManager({
             <option value="">Select enrolled student</option>
             {students.map((student) => <option key={`${student.classId}:${student.id}`} value={student.id}>{student.className} · {student.name}</option>)}
           </select>
-          <GlassInput name="score" type="number" min={0} max={100} placeholder="Score (%)" required />
-          <GlassInput name="grade" placeholder="Grade (optional)" maxLength={8} />
+          <SkillMarksFields key={`${submissionMarksVersion}:${submissionExamId}`} departmentCode={submissionExam?.departmentCode ?? "ENG"} />
           <GlassInput name="comments" placeholder="Teacher comments (optional)" maxLength={2000} />
-          {canReviewPromotion && (
-            <>
-              <label className="flex items-center gap-2 text-sm"><input name="specialCase" type="checkbox" /> Record a promotion exception</label>
-              <GlassInput name="specialCaseReason" placeholder="Required reason for exception" maxLength={1000} />
-            </>
-          )}
-          <GlassButton type="submit" disabled={busy || !exams.length || !students.length}>{busy ? "Publishing..." : "Publish result"}</GlassButton>
+          <GlassButton type="submit" disabled={busy || !exams.length || !students.length}>{busy ? "Submitting..." : "Submit for admin/HOD review"}</GlassButton>
         </form>
       </div>
 
       {canReviewPromotion && (
-        <div className="border-t border-white/10 pt-5">
+        <div id="correct-published-mark" className="scroll-mt-6 border-t border-white/10 pt-5">
           <h3 className="font-semibold mb-3">Correct a published mark</h3>
-          <p className="mb-3 text-sm opacity-70">Corrections are audited. A corrected final-exam pass requires academic review before class progression; already-promoted students need an administrative placement review.</p>
+          <p className="mb-3 text-sm opacity-70">Admin and HOD corrections are recorded in the audit log. Saving a correction temporarily removes the old result from the student portal and returns it to the review queue. Stamp and publish it again to release the corrected report card. Existing class promotions are not automatically repeated.</p>
           <form className="grid gap-3 md:grid-cols-2" onSubmit={correctResult}>
-            <select className="glass w-full px-4 py-2.5" name="correctionExamId" defaultValue="" required>
+            <select className="glass w-full px-4 py-2.5" name="correctionExamId" value={correctionExamId} onChange={(event) => setCorrectionExamId(event.target.value)} required>
               <option value="">Select assessment</option>
               {exams.map((exam) => <option key={`correction-${exam.id}`} value={exam.id}>{exam.title} ({exam.assessmentType.replaceAll("_", " ")})</option>)}
             </select>
@@ -190,8 +211,7 @@ export function AssessmentManager({
               <option value="">Select student</option>
               {students.map((student) => <option key={`correction-${student.classId}:${student.id}`} value={student.id}>{student.className} · {student.name}</option>)}
             </select>
-            <GlassInput name="correctionScore" type="number" min={0} max={100} placeholder="Correct score (%)" required />
-            <GlassInput name="correctionGrade" placeholder="Correct grade (optional)" maxLength={8} />
+            <SkillMarksFields key={`${correctionMarksVersion}:${correctionExamId}`} namePrefix="correction" departmentCode={correctionExam?.departmentCode ?? "ENG"} />
             <GlassInput name="correctionComments" placeholder="Corrected comments (optional)" maxLength={2000} />
             <GlassInput name="correctionReason" placeholder="Reason for correction (required)" minLength={3} maxLength={1000} required />
             <GlassButton type="submit" disabled={busy || !exams.length || !students.length}>{busy ? "Saving..." : "Save mark correction"}</GlassButton>

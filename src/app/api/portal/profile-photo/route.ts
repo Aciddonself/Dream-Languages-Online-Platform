@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   }
   let photoOwner = user;
   if (requestedUserId && requestedUserId !== user.id) {
-    if (!["teacher", "head_academics", "super_admin"].includes(user.role)) return NextResponse.json({ error: "Profile photo access denied" }, { status: 403 });
+    if (!["teacher", "head_academics", "super_admin", "admin"].includes(user.role)) return NextResponse.json({ error: "Profile photo access denied" }, { status: 403 });
     const classId = url.searchParams.get("classId");
     if (user.role === "teacher") {
       if (!classId) return NextResponse.json({ error: "Class context required" }, { status: 400 });
@@ -34,8 +34,11 @@ export async function GET(request: Request) {
         .where(and(eq(enrolments.classId, classId), eq(enrolments.studentId, requestedUserId), eq(enrolments.status, "active"))).limit(1);
       if (!enrollment) return NextResponse.json({ error: "Student is not enrolled in this class" }, { status: 403 });
     }
-    const [student] = await db.select().from(users).where(and(eq(users.id, requestedUserId), eq(users.role, "student"))).limit(1);
-    if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
+    const [student] = await db.select().from(users).where(eq(users.id, requestedUserId)).limit(1);
+    const canViewApplicant = user.role === "admin" || user.role === "super_admin";
+    if (!student || (student.role !== "student" && !(canViewApplicant && student.role === "applicant"))) {
+      return NextResponse.json({ error: "Student not found" }, { status: 404 });
+    }
     photoOwner = student;
   }
   if (!photoOwner.avatarStorageKey || !/^[a-f0-9-]{36}\.(jpg|png|webp)$/i.test(photoOwner.avatarStorageKey)) {
@@ -69,7 +72,7 @@ export async function POST(request: Request) {
   let photoOwnerId = user.id;
   let oldKey = user.avatarStorageKey;
   if (typeof requestedUserId === "string" && requestedUserId !== user.id) {
-    if (user.role !== "super_admin") return NextResponse.json({ error: "Administrator access is required to upload another user's photo" }, { status: 403 });
+    if (user.role !== "super_admin" && user.role !== "admin") return NextResponse.json({ error: "Administrator access is required to upload another user's photo" }, { status: 403 });
     const [target] = await db.select({ id: users.id, role: users.role, avatarStorageKey: users.avatarStorageKey })
       .from(users)
       .where(and(

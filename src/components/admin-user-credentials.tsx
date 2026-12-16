@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function AdminUserCredentials({ userId }: { userId: string }) {
   const router = useRouter();
@@ -39,16 +40,17 @@ export function AdminUserCredentials({ userId }: { userId: string }) {
   return (
     <form className="grid min-w-52 gap-1" onSubmit={submit}>
       <div className="flex gap-1">
-        <input
+        <PasswordInput
           aria-label="New user password"
           autoComplete="new-password"
-          className="glass min-w-0 flex-1 rounded-lg px-2 py-1 text-xs"
+          className="min-w-0 rounded-lg px-2 py-1 pr-12 text-xs"
+          wrapperClassName="min-w-0 flex-1"
+          toggleClassName="right-2 px-0.5 text-[10px]"
           minLength={10}
           maxLength={256}
           onChange={(event) => setPassword(event.target.value)}
           placeholder="Set password (12+ chars)"
           required
-          type="password"
           value={password}
         />
         <button className="text-xs font-semibold underline disabled:opacity-50" disabled={busy} type="submit">

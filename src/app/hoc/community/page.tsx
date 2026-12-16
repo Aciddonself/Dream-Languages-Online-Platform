@@ -12,7 +12,6 @@ const nav = [
   { href: "/hoc/teachers", label: "Teachers", icon: "👩‍🏫" },
   { href: "/hoc/exams", label: "Exam Oversight", icon: "📝" },
   { href: "/hoc/community", label: "Class discussions", icon: "💬" },
-  { href: "/hoc/community", label: "Class discussions", icon: "💬" },
 ];
 
 export default async function HeadAcademicsCommunityPage() {
@@ -21,9 +20,9 @@ export default async function HeadAcademicsCommunityPage() {
   return (
     <PortalShell title="Head of Academics" nav={nav}>
       <h1 className="display-font text-3xl font-bold mb-2">Academic Discussions</h1>
-      <p className="text-sm opacity-65 mb-5">Organize private class discussions and communicate with enrolled learners and teachers.</p>
-      <GlassCard className="mb-5 p-5"><h2 className="font-semibold mb-3">Post an announcement</h2><AnnouncementCreate classes={data.classes} allowAll /></GlassCard>
-      <DiscussionHub rooms={data.rooms} classes={data.classes} canCreate={data.canCreate} canTeachNumbers={false} currentUserId={user.id} />
+      <p className="text-sm opacity-65 mb-5">Create private class discussions, open communities, or department communities for all levels or one selected level. Add and schedule Google Meet sessions when needed.</p>
+      <GlassCard className="mb-5 p-5"><h2 className="font-semibold mb-3">Post an announcement</h2><AnnouncementCreate classes={data.classes} languages={data.languages} allowAll /></GlassCard>
+      <DiscussionHub rooms={data.rooms} classes={data.classes} languages={data.languages} levels={data.levels} canCreate={data.canCreate} canTeachNumbers={false} currentUserId={user.id} />
     </PortalShell>
   );
 }

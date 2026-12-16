@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { attendance, auditLogs, classes, enrolments, timetableSessions, users } from "@/db/schema";
+import { attendance, auditLogs, classes, departments, enrolments, timetableSessions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { calculateAttendancePercent } from "@/lib/attendance";
+import { notifySchoolAudience } from "@/lib/notification-delivery";
 import { z } from "zod";
 
 const actionSchema = z.object({
-  action: z.enum(["start", "end", "check_in", "check_out", "confirm", "mark_absent", "correct"]),
+  action: z.enum(["start", "end", "check_in", "check_out", "confirm", "mark_absent", "correct", "teacher_attendance"]),
   studentId: z.string().uuid().optional(),
   status: z.enum(["present", "absent"]).optional(),
   checkInAt: z.coerce.date().optional(),
@@ -17,7 +18,7 @@ const actionSchema = z.object({
 
 type RouteContext = { params: Promise<{ sessionId: string }> };
 async function canManageSession(userId: string, role: string, session: { teacherId: string | null; classId: string | null }) {
-  if (role === "super_admin" || role === "head_academics") return true;
+  if (role === "super_admin" || role === "admin" || role === "head_academics") return true;
   if (role !== "teacher") return false;
   if (session.teacherId === userId) return true;
   if (!session.classId) return false;
@@ -34,7 +35,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
   if (user.role === "student") {
     if (!session.classId) return NextResponse.json({ error: "This session has no enrolled class" }, { status: 403 });
-    const [enrollment] = await db.select({ id: enrolments.id }).from(enrolments).where(and(eq(enrolments.studentId, user.id), eq(enrolments.classId, session.classId))).limit(1);
+    const [enrollment] = await db.select({ id: enrolments.id }).from(enrolments).where(and(eq(enrolments.studentId, user.id), eq(enrolments.classId, session.classId), eq(enrolments.status, "active"))).limit(1);
     if (!enrollment) return NextResponse.json({ error: "You are not enrolled in this class" }, { status: 403 });
     const [record] = await db.select().from(attendance).where(and(eq(attendance.sessionId, session.id), eq(attendance.studentId, user.id))).limit(1);
     const completedSessions = await db
@@ -80,6 +81,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
           name: users.displayName,
           firstName: users.firstName,
           lastName: users.lastName,
+          studyMode: users.studyMode,
           avatarUrl: users.avatarStorageKey,
           attendanceId: attendance.id,
           status: attendance.status,
@@ -116,6 +118,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
       name: string | null;
       firstName: string | null;
       lastName: string | null;
+      studyMode: string | null;
       avatarUrl: string | null;
       attendanceId: string | null;
       status: string | null;
@@ -150,13 +153,43 @@ export async function POST(request: Request, { params }: RouteContext) {
   const now = new Date();
   const manager = await canManageSession(user.id, user.role, session);
 
+  if (action === "teacher_attendance") {
+    if (!manager || !["admin", "super_admin", "head_academics"].includes(user.role)) return NextResponse.json({ error: "Only Admin or Head of Academics can record teacher attendance manually." }, { status: 403 });
+    if (!parsed.data.status || !session.liveEndedAt || !parsed.data.reason?.trim()) return NextResponse.json({ error: "Select present or absent and provide a reason after the class ends." }, { status: 400 });
+    const present = parsed.data.status === "present";
+    const previous = { status: session.teacherAttendanceStatus, checkInAt: session.teacherCheckInAt, checkOutAt: session.teacherCheckOutAt };
+    const checkInAt = present ? session.teacherCheckInAt : null;
+    const checkOutAt = present ? session.teacherCheckOutAt : null;
+    await db.transaction(async (tx: any) => {
+      await tx.update(timetableSessions).set({ teacherAttendanceStatus: parsed.data.status, teacherCheckInAt: checkInAt, teacherCheckOutAt: checkOutAt }).where(eq(timetableSessions.id, session.id));
+      await tx.insert(auditLogs).values({ actorId: user.id, action: "manually_record_teacher_attendance", entityType: "timetable_session", entityId: session.id, before: previous, after: { status: parsed.data.status, checkInAt, checkOutAt, reason: parsed.data.reason } });
+    });
+    return NextResponse.json({ ok: true, status: parsed.data.status, checkInAt, checkOutAt });
+  }
+
   if (action === "start") {
     if (!manager) return NextResponse.json({ error: "Only the assigned teacher or academic administrator can start class" }, { status: 403 });
     if (session.liveStartedAt) return NextResponse.json({ error: "This class has already started" }, { status: 409 });
     if (now < new Date(session.startsAt.getTime() - 30 * 60_000) || now >= session.endsAt) {
       return NextResponse.json({ error: "Class can only be started from 30 minutes before its scheduled time until its scheduled end" }, { status: 409 });
     }
-    await db.update(timetableSessions).set({ liveStartedAt: now, teacherCheckInAt: now }).where(eq(timetableSessions.id, session.id));
+    const isAssignedTeacher = user.role === "teacher" && session.teacherId === user.id;
+    await db.update(timetableSessions).set({ liveStartedAt: now, ...(isAssignedTeacher ? { teacherCheckInAt: now, teacherAttendanceStatus: "present" } : {}) }).where(eq(timetableSessions.id, session.id));
+    try {
+      const [schoolClass] = session.classId
+        ? await db.select({ departmentName: departments.name }).from(classes)
+          .leftJoin(departments, eq(classes.departmentId, departments.id)).where(eq(classes.id, session.classId)).limit(1)
+        : [];
+      await notifySchoolAudience({
+        title: `Live class started: ${session.title}`,
+        body: `${schoolClass?.departmentName ? `${schoolClass.departmentName} learners` : "The school"} class is live now.${session.meetUrl ? ` Join at ${session.meetUrl}` : " Open your class calendar to join."}`,
+        audience: session.classId ? "class" : "all",
+        classId: session.classId,
+        excludeUserId: user.id,
+      });
+    } catch (error) {
+      console.error("Class started, but live class notifications could not be delivered", error instanceof Error ? error.message : "unknown error");
+    }
     return NextResponse.json({ ok: true, liveStartedAt: now });
   }
 
@@ -165,7 +198,8 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (!session.liveStartedAt || session.liveEndedAt) return NextResponse.json({ error: "This class is not currently live" }, { status: 409 });
     const lastAttendanceMinute = new Date(Math.min(now.getTime(), session.endsAt.getTime()));
     await db.transaction(async (tx: any) => {
-      await tx.update(timetableSessions).set({ liveEndedAt: now, teacherCheckOutAt: now }).where(eq(timetableSessions.id, session.id));
+      const isAssignedTeacher = user.role === "teacher" && session.teacherId === user.id;
+      await tx.update(timetableSessions).set({ liveEndedAt: now, ...(isAssignedTeacher ? { teacherCheckOutAt: now } : {}) }).where(eq(timetableSessions.id, session.id));
       await tx.update(attendance)
         .set({ checkOutAt: lastAttendanceMinute })
         .where(and(eq(attendance.sessionId, session.id), isNotNull(attendance.checkInAt), isNull(attendance.checkOutAt), inArray(attendance.status, ["pending", "present"])));
@@ -200,7 +234,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: "Student, corrected status, and a reason are required" }, { status: 400 });
     }
     if (!session.liveEndedAt) return NextResponse.json({ error: "Attendance corrections are available after class ends" }, { status: 409 });
-    const [enrollment] = await db.select({ id: enrolments.id }).from(enrolments).where(and(eq(enrolments.studentId, studentId), eq(enrolments.classId, session.classId))).limit(1);
+    const [enrollment] = await db.select({ id: enrolments.id }).from(enrolments).where(and(eq(enrolments.studentId, studentId), eq(enrolments.classId, session.classId), eq(enrolments.status, "active"))).limit(1);
     if (!enrollment) return NextResponse.json({ error: "Student is not enrolled in this class" }, { status: 404 });
     const checkInAt = parsed.data.checkInAt ?? null;
     const checkOutAt = parsed.data.checkOutAt ?? null;

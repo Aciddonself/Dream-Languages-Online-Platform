@@ -12,6 +12,7 @@ const nav = [
   { href: "/student/exams", label: "Exams", icon: "📝" },
   { href: "/student/results", label: "Results", icon: "📊" },
   { href: "/student/materials", label: "Materials", icon: "📄" },
+  { href: "/student/recordings", label: "Recorded classes", icon: "🎬" },
   { href: "/student/community", label: "Class discussion", icon: "💬" },
   { href: "/student/reviews", label: "Share a Review", icon: "⭐" },
 ];
@@ -22,7 +23,7 @@ export default async function StudentCommunityPage() {
   return (
     <PortalShell title="Student Portal" nav={nav}>
       <h1 className="display-font text-3xl font-bold mb-2">Class Discussion</h1>
-      <p className="text-sm opacity-65 mb-5">Chat privately with your class, teacher, and Head of Academics.</p>
+      <p className="text-sm opacity-65 mb-5">Join open student and teacher communities, or discussions for your department and level. Scheduled Google Meet links appear inside each discussion.</p>
       <DiscussionHub rooms={data.rooms} classes={data.classes} canCreate={false} canTeachNumbers={false} currentUserId={user.id} />
     </PortalShell>
   );
